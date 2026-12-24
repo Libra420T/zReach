@@ -108,11 +108,12 @@ class FoldStateMonitor(context: Context) {
     }
     val dm = displayCtx.resources.displayMetrics
     val density = dm.density.takeIf { it > 0f } ?: 3f
+    val activeWm = displayCtx.getSystemService(WindowManager::class.java) ?: windowManager
     var widthPx: Int
     var heightPx: Int
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowManager != null) {
-      val bounds = windowManager.maximumWindowMetrics.bounds
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && activeWm != null) {
+      val bounds = activeWm.maximumWindowMetrics.bounds
       widthPx = bounds.width()
       heightPx = bounds.height()
     } else {

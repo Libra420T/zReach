@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -123,6 +125,7 @@ fun ZReachMainScreen(
         runtimeStatus = runtimeStatus,
         foldDiagnostics = foldDiagnostics,
         onToggleEnabled = { onUpdateConfig { it.copy(enabled = !it.enabled) } },
+        onTogglePill = { onServiceCommand(ServiceCommand.ToggleMinimizedPill) },
       )
 
       // Expressive Pill Segmented Tab Bar
@@ -200,6 +203,7 @@ private fun ZReachTopHeader(
   runtimeStatus: ServiceRuntimeStatus,
   foldDiagnostics: FoldDiagnostics,
   onToggleEnabled: () -> Unit,
+  onTogglePill: () -> Unit,
 ) {
   val powerBg by animateColorAsState(
     targetValue = if (config.enabled) {
@@ -223,7 +227,7 @@ private fun ZReachTopHeader(
       .fillMaxWidth()
       .padding(horizontal = 18.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     // Mini round thumb-mouse brand badge
     Surface(
@@ -291,6 +295,47 @@ private fun ZReachTopHeader(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+    }
+
+    if (runtimeStatus.serviceConnected && config.collapsedPillEnabled && foldDiagnostics.overlayShouldShow) {
+      Surface(
+        shape = CircleShape,
+        color = if (runtimeStatus.minimizedToPill) {
+          MaterialTheme.colorScheme.secondaryContainer
+        } else {
+          MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        modifier = Modifier
+          .clip(CircleShape)
+          .clickable(onClick = onTogglePill),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Icon(
+            imageVector = if (runtimeStatus.minimizedToPill) Icons.Rounded.OpenInFull else Icons.Rounded.VerticalAlignBottom,
+            contentDescription = if (runtimeStatus.minimizedToPill) "Expand Pad" else "Pill Mode",
+            tint = if (runtimeStatus.minimizedToPill) {
+              MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(16.dp),
+          )
+          Text(
+            text = if (runtimeStatus.minimizedToPill) "Expand" else "Pill",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (runtimeStatus.minimizedToPill) {
+              MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+          )
+        }
+      }
     }
 
     // Master On/Off Expressive Pill Button

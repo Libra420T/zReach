@@ -119,6 +119,7 @@ object ZReachPresets {
 
   val accentSwatches: List<Pair<String, Long>> = listOf(
     "Sky Cyan" to 0xFF56C2FFL,
+    "Emerald Green" to 0xFF54C27FL,
     "Mint Pulse" to 0xFF5CE8B2L,
     "Lavender" to 0xFFB89BFFL,
     "Coral Glow" to 0xFFFF7A8AL,

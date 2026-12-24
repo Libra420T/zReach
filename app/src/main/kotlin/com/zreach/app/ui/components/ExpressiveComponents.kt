@@ -284,56 +284,81 @@ fun SliderWithPillBadge(
   onValueChange: (Float) -> Unit,
   subtitle: String? = null,
   steps: Int = 0,
+  valueFormatter: ((Float) -> String)? = null,
   modifier: Modifier = Modifier,
 ) {
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(4.dp),
+  var isDragging by remember { mutableStateOf(false) }
+  var draftValue by remember(value) { mutableFloatStateOf(value) }
+  val activeValue = if (isDragging) draftValue else value
+  val badgeLabel = valueFormatter?.invoke(activeValue) ?: valueText
+
+  Surface(
+    modifier = modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(20.dp)),
+    shape = RoundedCornerShape(20.dp),
+    color = MaterialTheme.colorScheme.surfaceContainer,
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.bodyMedium,
-          fontWeight = FontWeight.Medium,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (!subtitle.isNullOrBlank()) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
           Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          if (!subtitle.isNullOrBlank()) {
+            Text(
+              text = subtitle,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+        Surface(
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+          Text(
+            text = badgeLabel,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
           )
         }
       }
-      Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-      ) {
-        Text(
-          text = valueText,
-          style = MaterialTheme.typography.labelLarge,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSecondaryContainer,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-        )
-      }
+      Slider(
+        value = activeValue.coerceIn(valueRange.start, valueRange.endInclusive),
+        onValueChange = { next ->
+          isDragging = true
+          draftValue = next
+          onValueChange(next)
+        },
+        onValueChangeFinished = {
+          val finalVal = draftValue
+          isDragging = false
+          onValueChange(finalVal)
+        },
+        valueRange = valueRange,
+        steps = steps,
+        colors = SliderDefaults.colors(
+          thumbColor = MaterialTheme.colorScheme.primary,
+          activeTrackColor = MaterialTheme.colorScheme.primary,
+          inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ),
+      )
     }
-    Slider(
-      value = value,
-      onValueChange = onValueChange,
-      valueRange = valueRange,
-      steps = steps,
-      colors = SliderDefaults.colors(
-        thumbColor = MaterialTheme.colorScheme.primary,
-        activeTrackColor = MaterialTheme.colorScheme.primary,
-        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-      ),
-    )
   }
 }
 
@@ -701,12 +726,12 @@ fun CustomColorPickerSheet(
     android.graphics.Color.colorToHSV(initialArgb.toInt(), hsv)
     hsv
   }
-  var hue by remember { mutableFloatStateOf(initialHsv[0]) }
-  var sat by remember { mutableFloatStateOf(initialHsv[1]) }
-  var value by remember { mutableFloatStateOf(initialHsv[2]) }
+  var hue by remember(initialArgb) { mutableFloatStateOf(initialHsv[0]) }
+  var sat by remember(initialArgb) { mutableFloatStateOf(initialHsv[1]) }
+  var value by remember(initialArgb) { mutableFloatStateOf(initialHsv[2]) }
 
   val currentColor = Color.hsv(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f))
-  val currentArgb = currentColor.toArgb().toLong() and 0xFFFFFFFFL or 0xFF000000L
+  val currentArgb = (currentColor.toArgb().toLong() and 0x00FFFFFFL) or 0xFF000000L
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,

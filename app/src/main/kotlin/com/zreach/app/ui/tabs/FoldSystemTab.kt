@@ -99,11 +99,12 @@ fun FoldSystemTab(
 ) {
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val isWide = maxWidth >= 660.dp
+    val bottomClearance = (config.padDiameterDp + 72f).dp.coerceAtLeast(200.dp)
     Column(
       modifier = Modifier
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 12.dp),
+        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       if (isWide) {

@@ -160,4 +160,23 @@ class TouchpadGestureEngineTest {
     engine.onDown(240f, 240f, 1400f, 1600f, 6500L, cfg)
     assertFalse(engine.isIdle)
   }
+
+  @Test
+  fun scrollMode_locksDominantVerticalAxisAndSnapsHorizontalWobble() {
+    val engine = createEngine()
+    val cfg = ZReachConfig(scrollSpeed = 1.5f, naturalScroll = false)
+    engine.toggleScrollMode()
+    assertTrue(engine.scrollModeActive)
+
+    engine.onDown(240f, 240f, 1400f, 1600f, 100L, cfg)
+    // Move past slop with mostly vertical motion and slight horizontal thumb wobble
+    engine.onMove(246f, 268f, 1406f, 1628f, 116L, cfg)
+    val scrollEvents = engine.onMove(252f, 320f, 1412f, 1680f, 132L, cfg)
+      .filterIsInstance<EngineEvent.DispatchScroll>()
+
+    assertTrue(scrollEvents.isNotEmpty())
+    val first = scrollEvents.first()
+    assertEquals(0f, first.dx, 0.001f)
+    assertTrue(first.dy < 0f)
+  }
 }

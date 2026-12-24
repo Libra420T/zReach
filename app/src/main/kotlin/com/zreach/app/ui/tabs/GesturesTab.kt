@@ -37,11 +37,12 @@ fun GesturesTab(
 ) {
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val isWide = maxWidth >= 660.dp
+    val bottomClearance = (config.padDiameterDp + 72f).dp.coerceAtLeast(200.dp)
     Column(
       modifier = Modifier
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 12.dp),
+        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       if (isWide) {
@@ -119,6 +120,7 @@ private fun DoubleClickCard(
       valueText = "${config.doubleTapWindowMs} ms",
       value = config.doubleTapWindowMs.toFloat(),
       valueRange = 140f..400f,
+      valueFormatter = { "${it.roundToInt()} ms" },
       onValueChange = { ms -> onUpdateConfig { it.copy(doubleTapWindowMs = ms.roundToInt()) } },
     )
     PillSwitchRow(
@@ -150,6 +152,7 @@ private fun TapAndHoldCard(
       valueText = "${config.longPressDelayMs} ms",
       value = config.longPressDelayMs.toFloat(),
       valueRange = 220f..900f,
+      valueFormatter = { "${it.roundToInt()} ms" },
       onValueChange = { ms -> onUpdateConfig { it.copy(longPressDelayMs = ms.roundToInt()) } },
     )
   }
@@ -176,6 +179,7 @@ private fun ScrollAndHapticsCard(
       valueText = "${"%.2f".format(config.scrollSpeed)}x",
       value = config.scrollSpeed,
       valueRange = 0.4f..3.5f,
+      valueFormatter = { "${"%.2f".format(it)}x" },
       onValueChange = { spd -> onUpdateConfig { it.copy(scrollSpeed = spd) } },
     )
     PillSwitchRow(

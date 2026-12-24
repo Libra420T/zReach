@@ -3,21 +3,23 @@ package com.zreach.app.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.zreach.app.model.PadAction
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Dispatches real OS touch gestures (taps, double taps, long presses, smooth scrolls,
+ * Dispatches real OS touch gestures (taps, double taps, long presses, coalesced non-overlapping scrolls,
  * continuous drag-and-drop strokes) and global navigation/system actions via AccessibilityService.
  */
 class GestureDispatcher(
   private val service: AccessibilityService,
+  private val shouldPassThroughAt: (x: Float, y: Float) -> Boolean,
   private val onTemporaryTouchPassThrough: (Boolean) -> Unit,
 ) {
   private val mainHandler = Handler(Looper.getMainLooper())
+  private val density = service.resources.displayMetrics.density.coerceAtLeast(1f)
 
   private var screenWidthPx: Float = 1800f
   private var screenHeightPx: Float = 2000f
@@ -29,6 +31,13 @@ class GestureDispatcher(
   private var pendingDragTarget: Pair<Float, Float>? = null
   private var pendingDragEnd: Boolean = false
 
+  // Coalesced scroll pipeline: prevents overlapping dispatchGesture() calls from cancelling each other
+  private var scrollInFlight: Boolean = false
+  private var pendingScrollX: Float = 0f
+  private var pendingScrollY: Float = 0f
+  private var pendingScrollDx: Float = 0f
+  private var pendingScrollDy: Float = 0f
+
   fun updateScreenBounds(widthPx: Int, heightPx: Int) {
     screenWidthPx = widthPx.coerceAtLeast(100).toFloat()
     screenHeightPx = heightPx.coerceAtLeast(100).toFloat()
@@ -39,8 +48,8 @@ class GestureDispatcher(
       PadAction.TAP_AT_CURSOR -> dispatchTap(cursorX, cursorY)
       PadAction.DOUBLE_TAP_AT_CURSOR -> dispatchDoubleTap(cursorX, cursorY)
       PadAction.LONG_PRESS_AT_CURSOR -> dispatchLongPress(cursorX, cursorY, longPressMs)
-      PadAction.SCROLL_DOWN -> dispatchScroll(cursorX, cursorY, 0f, -380f)
-      PadAction.SCROLL_UP -> dispatchScroll(cursorX, cursorY, 0f, 380f)
+      PadAction.SCROLL_DOWN -> dispatchScroll(cursorX, cursorY, 0f, -180f * density)
+      PadAction.SCROLL_UP -> dispatchScroll(cursorX, cursorY, 0f, 180f * density)
       PadAction.NAV_BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
       PadAction.NAV_HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
       PadAction.NAV_RECENTS -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
@@ -64,7 +73,10 @@ class GestureDispatcher(
       lineTo(cx + 0.5f, cy + 0.5f)
     }
     val stroke = GestureDescription.StrokeDescription(path, 0L, 45L)
-    dispatchSingleGesture(GestureDescription.Builder().addStroke(stroke).build(), passThrough = true)
+    dispatchSingleGesture(
+      gesture = GestureDescription.Builder().addStroke(stroke).build(),
+      passThrough = shouldPassThroughAt(cx, cy),
+    )
   }
 
   fun dispatchDoubleTap(x: Float, y: Float) {
@@ -78,7 +90,10 @@ class GestureDispatcher(
       .addStroke(s1)
       .addStroke(s2)
       .build()
-    dispatchSingleGesture(gesture, passThrough = true)
+    dispatchSingleGesture(
+      gesture = gesture,
+      passThrough = shouldPassThroughAt(cx, cy),
+    )
   }
 
   fun dispatchLongPress(x: Float, y: Float, holdMs: Long = 550L) {
@@ -89,27 +104,111 @@ class GestureDispatcher(
       lineTo(cx + 0.5f, cy + 0.5f)
     }
     val stroke = GestureDescription.StrokeDescription(path, 0L, holdMs.coerceIn(450L, 1200L))
-    dispatchSingleGesture(GestureDescription.Builder().addStroke(stroke).build(), passThrough = true)
+    dispatchSingleGesture(
+      gesture = GestureDescription.Builder().addStroke(stroke).build(),
+      passThrough = shouldPassThroughAt(cx, cy),
+    )
   }
 
   fun dispatchScroll(x: Float, y: Float, deltaX: Float, deltaY: Float) {
-    val startX = clampX(x)
-    val startY = clampY(y)
-    val endX = clampX(startX + deltaX)
-    val endY = clampY(startY + deltaY)
-    if (hypot(endX - startX, endY - startY) < 4f) return
+    if (dragInFlight || activeDragStroke != null) return
+    pendingScrollX = x
+    pendingScrollY = y
+    pendingScrollDx += deltaX
+    pendingScrollDy += deltaY
+    if (!scrollInFlight) {
+      flushPendingScroll()
+    }
+  }
+
+  private fun flushPendingScroll() {
+    if (scrollInFlight) return
+    val rawDx = pendingScrollDx
+    val rawDy = pendingScrollDy
+    val dist = hypot(rawDx, rawDy)
+    if (dist < 4f) {
+      pendingScrollDx = 0f
+      pendingScrollDy = 0f
+      return
+    }
+    pendingScrollDx = 0f
+    pendingScrollDy = 0f
+
+    // Lock to dominant axis for crisp vertical/horizontal scrolling even over sliders or pagers
+    val axisDx: Float
+    val axisDy: Float
+    if (abs(rawDy) >= abs(rawDx) * 1.25f) {
+      axisDx = 0f
+      axisDy = rawDy
+    } else if (abs(rawDx) >= abs(rawDy) * 1.25f) {
+      axisDx = rawDx
+      axisDy = 0f
+    } else {
+      axisDx = rawDx
+      axisDy = rawDy
+    }
+
+    // Ensure minimum swipe length easily clears Android/Compose touchSlop (~24px)
+    val minStrokePx = 44f * density
+    val maxStrokePx = 220f * density
+    val axisMag = hypot(axisDx, axisDy).coerceAtLeast(1f)
+    val clampedMag = axisMag.coerceIn(minStrokePx, maxStrokePx)
+    val scale = clampedMag / axisMag
+    val effDx = axisDx * scale
+    val effDy = axisDy * scale
+
+    val startX = clampX(pendingScrollX)
+    val startY = clampY(pendingScrollY)
+    val endX = clampX(startX + effDx)
+    val endY = clampY(startY + effDy)
+    if (hypot(endX - startX, endY - startY) < 8f) return
 
     val path = Path().apply {
       moveTo(startX, startY)
       lineTo(endX, endY)
     }
-    val duration = hypot(endX - startX, endY - startY).toLong().coerceIn(90L, 260L)
+    val duration = (hypot(endX - startX, endY - startY) / density * 0.65f).toLong().coerceIn(85L, 175L)
     val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
-    dispatchSingleGesture(GestureDescription.Builder().addStroke(stroke).build(), passThrough = true)
+
+    // Only make the pad touch-transparent if the scroll stroke touches the pad's own area
+    val needsPassThrough = shouldPassThroughAt(startX, startY) || shouldPassThroughAt(endX, endY)
+    if (needsPassThrough) {
+      onTemporaryTouchPassThrough(true)
+    }
+    scrollInFlight = true
+
+    val dispatched = service.dispatchGesture(
+      GestureDescription.Builder().addStroke(stroke).build(),
+      object : AccessibilityService.GestureResultCallback() {
+        override fun onCompleted(gestureDescription: GestureDescription?) {
+          mainHandler.post {
+            if (needsPassThrough) onTemporaryTouchPassThrough(false)
+            scrollInFlight = false
+            flushPendingScroll()
+          }
+        }
+
+        override fun onCancelled(gestureDescription: GestureDescription?) {
+          mainHandler.post {
+            if (needsPassThrough) onTemporaryTouchPassThrough(false)
+            scrollInFlight = false
+            pendingScrollDx = 0f
+            pendingScrollDy = 0f
+          }
+        }
+      },
+      null,
+    )
+    if (!dispatched) {
+      if (needsPassThrough) onTemporaryTouchPassThrough(false)
+      scrollInFlight = false
+    }
   }
 
   fun startDrag(x: Float, y: Float) {
     cancelActiveDrag()
+    pendingScrollDx = 0f
+    pendingScrollDy = 0f
     val cx = clampX(x)
     val cy = clampY(y)
     lastDragX = cx
@@ -122,13 +221,16 @@ class GestureDispatcher(
     val stroke = GestureDescription.StrokeDescription(path, 0L, 45L, true)
     activeDragStroke = stroke
 
-    onTemporaryTouchPassThrough(true)
+    val needsPassThrough = shouldPassThroughAt(cx, cy)
+    if (needsPassThrough) {
+      onTemporaryTouchPassThrough(true)
+    }
     val dispatched = service.dispatchGesture(
       GestureDescription.Builder().addStroke(stroke).build(),
       object : AccessibilityService.GestureResultCallback() {
         override fun onCompleted(gestureDescription: GestureDescription?) {
           mainHandler.post {
-            onTemporaryTouchPassThrough(false)
+            if (needsPassThrough) onTemporaryTouchPassThrough(false)
             dragInFlight = false
             flushPendingDrag()
           }
@@ -136,7 +238,7 @@ class GestureDispatcher(
 
         override fun onCancelled(gestureDescription: GestureDescription?) {
           mainHandler.post {
-            onTemporaryTouchPassThrough(false)
+            if (needsPassThrough) onTemporaryTouchPassThrough(false)
             resetDragState()
           }
         }
@@ -144,7 +246,7 @@ class GestureDispatcher(
       null,
     )
     if (!dispatched) {
-      onTemporaryTouchPassThrough(false)
+      if (needsPassThrough) onTemporaryTouchPassThrough(false)
       resetDragState()
     }
   }

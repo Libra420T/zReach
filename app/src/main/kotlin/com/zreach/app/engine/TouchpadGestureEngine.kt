@@ -506,9 +506,27 @@ class TouchpadGestureEngine(
     val sign = if (config.naturalScroll) 1f else -1f
     scrollAccumX += stepDx * config.scrollSpeed * sign
     scrollAccumY += stepDy * config.scrollSpeed * sign
-    val threshold = 10f * density
+    val threshold = 18f * density
     if (hypot(scrollAccumX, scrollAccumY) >= threshold) {
-      events += EngineEvent.DispatchScroll(cursorX, cursorY, scrollAccumX, scrollAccumY)
+      val absX = kotlin.math.abs(scrollAccumX)
+      val absY = kotlin.math.abs(scrollAccumY)
+      val outDx: Float
+      val outDy: Float
+      when {
+        absY >= absX * 1.35f -> {
+          outDx = 0f
+          outDy = scrollAccumY
+        }
+        absX >= absY * 1.35f -> {
+          outDx = scrollAccumX
+          outDy = 0f
+        }
+        else -> {
+          outDx = scrollAccumX
+          outDy = scrollAccumY
+        }
+      }
+      events += EngineEvent.DispatchScroll(cursorX, cursorY, outDx, outDy)
       scrollAccumX = 0f
       scrollAccumY = 0f
     }

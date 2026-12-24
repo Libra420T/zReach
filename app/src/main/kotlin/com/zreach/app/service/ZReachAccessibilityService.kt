@@ -64,9 +64,13 @@ class ZReachAccessibilityService : AccessibilityService() {
     super.onServiceConnected()
     repository = ZReachRepository(this)
     foldMonitor = FoldStateMonitor(this)
-    gestureDispatcher = GestureDispatcher(this) { passThrough ->
-      overlayManager.setTemporaryTouchPassThrough(passThrough)
-    }
+    gestureDispatcher = GestureDispatcher(
+      service = this,
+      shouldPassThroughAt = { x, y -> overlayManager.isPointOverActivePad(x, y) },
+      onTemporaryTouchPassThrough = { passThrough ->
+        overlayManager.setTemporaryTouchPassThrough(passThrough)
+      },
+    )
     overlayManager = MouseOverlayManager(
       service = this,
       gestureDispatcher = gestureDispatcher,
@@ -141,6 +145,7 @@ class ZReachAccessibilityService : AccessibilityService() {
     if (event == null) return
     when (event.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+        foldMonitor.refresh()
         val pkg = event.packageName?.toString().orEmpty()
         if (pkg.isNotBlank() && pkg != packageName && pkg != "com.android.systemui") {
           currentPackage = pkg

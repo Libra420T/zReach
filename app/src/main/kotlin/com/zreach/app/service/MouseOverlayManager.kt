@@ -146,6 +146,20 @@ class MouseOverlayManager(
     }
   }
 
+  fun isPointOverActivePad(x: Float, y: Float): Boolean {
+    if (!visible) return false
+    if (minimized && collapsedPillView.isAttachedToWindow) {
+      val left = pillParams.x.toFloat()
+      val top = pillParams.y.toFloat()
+      return x in left..(left + pillParams.width) && y in top..(top + pillParams.height)
+    }
+    if (!padContainer.isAttachedToWindow) return false
+    val halfWin = padContainer.totalWindowSizePx(config) * 0.5f
+    val padSlop = 12f * density
+    return x in (padCenterX - halfWin - padSlop)..(padCenterX + halfWin + padSlop) &&
+      y in (padCenterY - halfWin - padSlop)..(padCenterY + halfWin + padSlop)
+  }
+
   fun updateKeyboardHeight(imeHeightPx: Int) {
     val normalized = imeHeightPx.coerceAtLeast(0)
     if (normalized == keyboardHeightPx) return
@@ -176,6 +190,11 @@ class MouseOverlayManager(
       padDiameterDp = config.padDiameterDp,
     )
     cursorView.applyConfig(config)
+    cursorView.setModes(
+      dragLock = engine.dragLockActive,
+      scrollMode = engine.scrollModeActive,
+      isIdle = engine.isIdle,
+    )
     collapsedPillView.applyConfig(config)
 
     if (visible && windowModeChanged) {
@@ -558,19 +577,50 @@ class MouseOverlayManager(
     detachViewSafe(radialMenuView)
   }
 
-  private fun movePadByDelta(dx: Float, dy: Float) {
-    val halfSize = padContainer.totalWindowSizePx(config) * 0.5f
+  private fun computeSafePadBounds(): Array<Float> {
+    val halfExtent = padContainer.totalWindowSizePx(config) * 0.5f
     val margin = config.padEdgeMarginDp * density
-    padCenterX = (padCenterX + dx).coerceIn(halfSize + margin, (screenWidthPx - halfSize - margin).coerceAtLeast(halfSize))
-    padCenterY = (padCenterY + dy).coerceIn(halfSize + margin, (screenHeightPx - halfSize - margin).coerceAtLeast(halfSize))
+    var insetTop = 0f
+    var insetBottom = 0f
+    var insetLeft = 0f
+    var insetRight = 0f
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      val insets = activeWindowManager?.maximumWindowMetrics?.windowInsets
+        ?.getInsetsIgnoringVisibility(
+          android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout(),
+        )
+      if (insets != null) {
+        insetTop = insets.top.toFloat()
+        insetBottom = insets.bottom.toFloat()
+        insetLeft = insets.left.toFloat()
+        insetRight = insets.right.toFloat()
+      }
+    }
+
+    val minCx = halfExtent + margin + insetLeft
+    val maxCx = (screenWidthPx - halfExtent - margin - insetRight).coerceAtLeast(minCx)
+    val minCy = halfExtent + margin + insetTop
+    var maxCy = (screenHeightPx - halfExtent - margin - insetBottom).coerceAtLeast(minCy)
+
+    if (keyboardHeightPx > 0 && config.keyboardBehavior == KeyboardBehavior.MOVE_ABOVE) {
+      val aboveImeMax = (screenHeightPx - keyboardHeightPx - halfExtent - 12f * density).coerceAtLeast(minCy)
+      maxCy = minOf(maxCy, aboveImeMax)
+    }
+    return arrayOf(minCx, maxCx, minCy, maxCy)
+  }
+
+  private fun movePadByDelta(dx: Float, dy: Float) {
+    val bounds = computeSafePadBounds()
+    padCenterX = (padCenterX + dx).coerceIn(bounds[0], bounds[1])
+    padCenterY = (padCenterY + dy).coerceIn(bounds[2], bounds[3])
     updatePadWindowCoords()
   }
 
   private fun commitPadPosition() {
-    val margin = config.padEdgeMarginDp * density
-    val padRadius = padContainer.padDiameterPx(config) * 0.5f
-    val minCenterX = padRadius + margin
-    val maxCenterX = (screenWidthPx - padRadius - margin).coerceAtLeast(minCenterX)
+    val bounds = computeSafePadBounds()
+    val minCenterX = bounds[0]
+    val maxCenterX = bounds[1]
     val snappedX = if (config.snapPadToEdges) {
       val leftDist = padCenterX - minCenterX
       val rightDist = maxCenterX - padCenterX
@@ -581,6 +631,7 @@ class MouseOverlayManager(
       padCenterX
     }
     padCenterX = snappedX
+    padCenterY = padCenterY.coerceIn(bounds[2], bounds[3])
     val xPct = (padCenterX / screenWidthPx.toFloat()).coerceIn(0.08f, 0.92f)
     val yPct = (padCenterY / screenHeightPx.toFloat()).coerceIn(0.10f, 0.90f)
     val side = if (xPct >= 0.5f) EdgeSide.RIGHT else EdgeSide.LEFT
@@ -590,24 +641,13 @@ class MouseOverlayManager(
 
   private fun layoutOverlays() {
     val padWinSize = padContainer.totalWindowSizePx(config)
-    val padRadius = padContainer.padDiameterPx(config) * 0.5f
-    val margin = config.padEdgeMarginDp * density
+    val bounds = computeSafePadBounds()
 
     val targetXPct = config.effectivePadXPct(isLandscape)
     val targetYPct = config.effectivePadYPct(isLandscape)
 
-    val minCx = padRadius + margin
-    val maxCx = (screenWidthPx - padRadius - margin).coerceAtLeast(minCx)
-    val minCy = padRadius + margin
-    var maxCy = (screenHeightPx - padRadius - margin).coerceAtLeast(minCy)
-
-    if (keyboardHeightPx > 0 && config.keyboardBehavior == KeyboardBehavior.MOVE_ABOVE) {
-      val aboveImeMax = (screenHeightPx - keyboardHeightPx - padRadius - 12f * density).coerceAtLeast(minCy)
-      maxCy = minOf(maxCy, aboveImeMax)
-    }
-
-    padCenterX = (screenWidthPx * targetXPct).coerceIn(minCx, maxCx)
-    padCenterY = (screenHeightPx * targetYPct).coerceIn(minCy, maxCy)
+    padCenterX = (screenWidthPx * targetXPct).coerceIn(bounds[0], bounds[1])
+    padCenterY = (screenHeightPx * targetYPct).coerceIn(bounds[2], bounds[3])
 
     padContainer.applyConfig(config, isOnRightHalf = padCenterX >= screenWidthPx * 0.5f)
     padParams.width = padWinSize

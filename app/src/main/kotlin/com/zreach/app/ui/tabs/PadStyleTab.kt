@@ -45,11 +45,12 @@ fun PadStyleTab(
 ) {
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val isWide = maxWidth >= 660.dp
+    val bottomClearance = (config.padDiameterDp + 72f).dp.coerceAtLeast(200.dp)
     Column(
       modifier = Modifier
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 16.dp, vertical = 12.dp),
+        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       if (isWide) {
@@ -104,6 +105,7 @@ private fun PositionCard(
       valueText = "${(config.padXPct * 100).roundToInt()}%",
       value = config.padXPct,
       valueRange = 0.08f..0.92f,
+      valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { x ->
         onUpdateConfig { it.copy(padXPct = x, padPositionPreset = PadPositionPreset.CUSTOM) }
       },
@@ -113,6 +115,7 @@ private fun PositionCard(
       valueText = "${(config.padYPct * 100).roundToInt()}%",
       value = config.padYPct,
       valueRange = 0.12f..0.90f,
+      valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { y ->
         onUpdateConfig { it.copy(padYPct = y, padPositionPreset = PadPositionPreset.CUSTOM) }
       },
@@ -122,6 +125,7 @@ private fun PositionCard(
       valueText = "${config.padEdgeMarginDp.roundToInt()} dp",
       value = config.padEdgeMarginDp,
       valueRange = 0f..40f,
+      valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { margin -> onUpdateConfig { it.copy(padEdgeMarginDp = margin) } },
     )
     PillSwitchRow(
@@ -180,6 +184,7 @@ private fun SizeSensitivityCard(
       valueText = "${config.padDiameterDp.roundToInt()} dp",
       value = config.padDiameterDp,
       valueRange = 96f..260f,
+      valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { d -> onUpdateConfig { it.copy(padDiameterDp = d) } },
     )
     SliderWithPillBadge(
@@ -187,6 +192,7 @@ private fun SizeSensitivityCard(
       valueText = "${config.cursorSizeDp.roundToInt()} dp",
       value = config.cursorSizeDp,
       valueRange = 14f..56f,
+      valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { s -> onUpdateConfig { it.copy(cursorSizeDp = s) } },
     )
     SliderWithPillBadge(
@@ -194,6 +200,7 @@ private fun SizeSensitivityCard(
       valueText = "${"%.2f".format(config.cursorSpeed)}x",
       value = config.cursorSpeed,
       valueRange = 0.5f..4.5f,
+      valueFormatter = { "${"%.2f".format(it)}x" },
       onValueChange = { speed -> onUpdateConfig { it.copy(cursorSpeed = speed) } },
     )
     Text(
@@ -214,6 +221,7 @@ private fun SizeSensitivityCard(
       valueText = "${config.tapSlopDp.roundToInt()} dp",
       value = config.tapSlopDp,
       valueRange = 2f..18f,
+      valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { slop -> onUpdateConfig { it.copy(tapSlopDp = slop) } },
     )
     PillSwitchRow(
@@ -228,6 +236,7 @@ private fun SizeSensitivityCard(
         valueText = "${"%.2f".format(config.edgeGlideSpeed)}x",
         value = config.edgeGlideSpeed,
         valueRange = 0.4f..2.6f,
+        valueFormatter = { "${"%.2f".format(it)}x" },
         onValueChange = { spd -> onUpdateConfig { it.copy(edgeGlideSpeed = spd) } },
       )
     }
@@ -249,6 +258,7 @@ private fun OpacityFadeCard(
       valueText = "${(config.padActiveOpacity * 100).roundToInt()}%",
       value = config.padActiveOpacity,
       valueRange = 0.15f..1.0f,
+      valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { op -> onUpdateConfig { it.copy(padActiveOpacity = op) } },
     )
     SliderWithPillBadge(
@@ -256,6 +266,7 @@ private fun OpacityFadeCard(
       valueText = "${(config.padIdleOpacity * 100).roundToInt()}%",
       value = config.padIdleOpacity,
       valueRange = 0.05f..0.95f,
+      valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { op -> onUpdateConfig { it.copy(padIdleOpacity = op) } },
     )
     SliderWithPillBadge(
@@ -263,6 +274,7 @@ private fun OpacityFadeCard(
       valueText = "${(config.cursorOpacity * 100).roundToInt()}%",
       value = config.cursorOpacity,
       valueRange = 0.25f..1.0f,
+      valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { op -> onUpdateConfig { it.copy(cursorOpacity = op) } },
     )
     Text(

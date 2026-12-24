@@ -51,9 +51,12 @@ class CursorView(context: Context) : View(context) {
 
   fun applyConfig(newConfig: ZReachConfig) {
     config = newConfig
+    fillPaint.color = newConfig.cursorColorArgb.toInt()
+    outlinePaint.color = newConfig.cursorOutlineColorArgb.toInt()
     updateAlpha()
     requestLayout()
     invalidate()
+    postInvalidateOnAnimation()
   }
 
   fun setModes(dragLock: Boolean, scrollMode: Boolean, isIdle: Boolean) {
