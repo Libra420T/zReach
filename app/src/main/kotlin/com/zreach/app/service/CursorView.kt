@@ -16,7 +16,7 @@ import com.zreach.app.model.ZReachConfig
  * and 4 selectable cursor geometries.
  */
 class CursorView(context: Context) : View(context) {
-  private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+  private var density = context.resources.displayMetrics.density.coerceAtLeast(1f)
 
   private var config: ZReachConfig = ZReachConfig()
   private var dragLockActive: Boolean = false
@@ -45,8 +45,14 @@ class CursorView(context: Context) : View(context) {
   val windowCanvasSizePx: Int
     get() = ((config.cursorSizeDp * 2.4f) * density).toInt().coerceAtLeast(96)
 
+  fun updateDensity(newDensity: Float) {
+    density = newDensity.coerceAtLeast(1f)
+  }
+
   fun applyConfig(newConfig: ZReachConfig) {
     config = newConfig
+    updateAlpha()
+    requestLayout()
     invalidate()
   }
 
@@ -54,12 +60,16 @@ class CursorView(context: Context) : View(context) {
     dragLockActive = dragLock
     scrollModeActive = scrollMode
     idleDimmed = isIdle
-    alpha = when {
-      isIdle && config.hideCursorWhenIdle -> 0f
-      isIdle -> (config.cursorOpacity * 0.35f).coerceIn(0.08f, 1f)
-      else -> config.cursorOpacity
-    }
+    updateAlpha()
     invalidate()
+  }
+
+  private fun updateAlpha() {
+    alpha = when {
+      idleDimmed && config.hideCursorWhenIdle -> 0f
+      idleDimmed -> (config.cursorOpacity * 0.35f).coerceIn(0.08f, 1f)
+      else -> config.cursorOpacity.coerceIn(0.20f, 1f)
+    }
   }
 
   fun triggerPulse() {
@@ -74,6 +84,14 @@ class CursorView(context: Context) : View(context) {
       }
       start()
     }
+  }
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    val size = windowCanvasSizePx
+    setMeasuredDimension(
+      resolveSize(size, widthMeasureSpec),
+      resolveSize(size, heightMeasureSpec),
+    )
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -108,7 +126,6 @@ class CursorView(context: Context) : View(context) {
 
     when (config.cursorStyle) {
       CursorStyle.POINTER_ARROW -> {
-        // Hotspot sits at (cx, cy) — tip of the modern rounded arrow
         val h = sizePx * 0.92f
         val w = sizePx * 0.66f
         arrowPath.reset()

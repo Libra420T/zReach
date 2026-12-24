@@ -156,6 +156,8 @@ class TouchpadGestureEngine(
     }
     scrollModeActive = false
     repositionModeActive = false
+    isIdle = false
+    lastInteractionMs = 0L
     phase = GesturePhase.IDLE
     events += currentStateEvent()
     return events

@@ -574,6 +574,7 @@ fun ActionPickerBottomSheet(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColorSwatchRow(
   title: String,
@@ -610,18 +611,16 @@ fun ColorSwatchRow(
         )
       }
     }
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .horizontalScroll(rememberScrollState()),
+    FlowRow(
+      modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
-      verticalAlignment = Alignment.CenterVertically,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       swatches.forEach { (name, argb) ->
         val selected = (argb and 0xFFFFFFL) == (selectedColorArgb and 0xFFFFFFL)
         Box(
           modifier = Modifier
-            .size(40.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .background(Color(argb))
             .border(
@@ -642,7 +641,7 @@ fun ColorSwatchRow(
               imageVector = Icons.Rounded.Check,
               contentDescription = name,
               tint = if (luminance > 0.6f) Color.Black else Color.White,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(16.dp),
             )
           }
         }
@@ -651,7 +650,7 @@ fun ColorSwatchRow(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
-          .height(40.dp)
+          .height(36.dp)
           .clip(CircleShape)
           .clickable { showCustomPicker = true },
       ) {
@@ -664,7 +663,7 @@ fun ColorSwatchRow(
             imageVector = Icons.Rounded.Palette,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
           )
           Text(
             text = "Custom",

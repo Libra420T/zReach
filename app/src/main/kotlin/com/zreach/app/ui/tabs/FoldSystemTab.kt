@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Upload
@@ -59,9 +60,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zreach.app.BuildConfig
+import com.zreach.app.data.ServiceCommand
 import com.zreach.app.model.AppThemeMode
 import com.zreach.app.model.KeyboardBehavior
+import com.zreach.app.model.OverlayWindowMode
 import com.zreach.app.model.PermissionHealth
+import com.zreach.app.model.ServiceRuntimeStatus
 import com.zreach.app.model.ZReachConfig
 import com.zreach.app.ui.InstalledAppEntry
 import com.zreach.app.ui.components.ExpressiveSettingCard
@@ -69,15 +73,18 @@ import com.zreach.app.ui.components.PillChoiceGroup
 import com.zreach.app.ui.components.PillSwitchRow
 import com.zreach.app.ui.components.SliderWithPillBadge
 import com.zreach.app.ui.components.StatusPillBadge
+import com.zreach.app.ui.theme.StatusAlert
 import com.zreach.app.ui.theme.StatusGood
 import com.zreach.app.ui.theme.StatusWarn
 
 @Composable
 fun FoldSystemTab(
   config: ZReachConfig,
+  runtimeStatus: ServiceRuntimeStatus,
   permissionHealth: PermissionHealth,
   installedApps: List<InstalledAppEntry>,
   onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+  onServiceCommand: (ServiceCommand) -> Unit,
   onOpenAccessibilitySettings: () -> Unit,
   onOpenAppInfoSettings: () -> Unit,
   onOpenOverlaySettings: () -> Unit,
@@ -116,6 +123,12 @@ fun FoldSystemTab(
               onRequestBatteryOptimization = onRequestBatteryOptimization,
               onRequestNotifications = onRequestNotifications,
             )
+            OverlayEngineCard(
+              config = config,
+              runtimeStatus = runtimeStatus,
+              onUpdateConfig = onUpdateConfig,
+              onServiceCommand = onServiceCommand,
+            )
           }
           Column(
             modifier = Modifier.weight(1f),
@@ -146,6 +159,12 @@ fun FoldSystemTab(
           onRequestBatteryOptimization = onRequestBatteryOptimization,
           onRequestNotifications = onRequestNotifications,
         )
+        OverlayEngineCard(
+          config = config,
+          runtimeStatus = runtimeStatus,
+          onUpdateConfig = onUpdateConfig,
+          onServiceCommand = onServiceCommand,
+        )
         FoldAndKeyboardCard(
           config = config,
           installedApps = installedApps,
@@ -160,6 +179,75 @@ fun FoldSystemTab(
           onImportJson = onImportJson,
           onResetDefaults = onResetDefaults,
         )
+      }
+    }
+  }
+}
+
+@Composable
+private fun OverlayEngineCard(
+  config: ZReachConfig,
+  runtimeStatus: ServiceRuntimeStatus,
+  onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+  onServiceCommand: (ServiceCommand) -> Unit,
+) {
+  ExpressiveSettingCard(
+    title = "Overlay Window Engine",
+    subtitle = "Select how the floating thumb pad renders on Samsung One UI",
+    icon = Icons.Rounded.Layers,
+    trailingBadge = {
+      val (bg, fg, label) = when {
+        !runtimeStatus.serviceConnected -> Triple(StatusWarn.copy(alpha = 0.2f), StatusWarn, "Disconnected")
+        runtimeStatus.overlayVisible -> Triple(StatusGood.copy(alpha = 0.2f), StatusGood, runtimeStatus.activeOverlayType)
+        else -> Triple(StatusAlert.copy(alpha = 0.2f), StatusAlert, "Not Attached")
+      }
+      StatusPillBadge(text = label, containerColor = bg, contentColor = fg)
+    },
+  ) {
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = MaterialTheme.colorScheme.surfaceContainer,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(
+          text = "Pad Window: ${if (runtimeStatus.padAttached) "Attached ✓" else "Not attached"}  •  Cursor: ${if (runtimeStatus.cursorAttached) "Attached ✓" else "Not attached"}",
+          style = MaterialTheme.typography.bodySmall,
+          fontWeight = FontWeight.Medium,
+        )
+        if (!runtimeStatus.overlayError.isNullOrBlank()) {
+          Text(
+            text = "Last error: ${runtimeStatus.overlayError}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
+      }
+    }
+
+    PillChoiceGroup(
+      options = OverlayWindowMode.entries,
+      selected = config.overlayWindowMode,
+      labelProvider = { it.label },
+      onSelect = { mode -> onUpdateConfig { it.copy(overlayWindowMode = mode) } },
+    )
+    Text(
+      text = config.overlayWindowMode.description,
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+
+    if (runtimeStatus.serviceConnected) {
+      FilledTonalButton(
+        onClick = { onServiceCommand(ServiceCommand.ReattachOverlay) },
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text("  Re-attach Floating Overlay")
       }
     }
   }

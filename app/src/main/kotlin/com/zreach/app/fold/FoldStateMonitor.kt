@@ -10,7 +10,6 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
 import androidx.window.layout.FoldingFeature
@@ -101,7 +100,14 @@ class FoldStateMonitor(context: Context) {
   }
 
   private fun captureDisplaySnapshot(): DisplaySnapshot {
-    val density = appContext.resources.displayMetrics.density.takeIf { it > 0f } ?: 3f
+    val defaultDisplay = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+    val displayCtx = if (defaultDisplay != null) {
+      runCatching { appContext.createDisplayContext(defaultDisplay) }.getOrNull() ?: appContext
+    } else {
+      appContext
+    }
+    val dm = displayCtx.resources.displayMetrics
+    val density = dm.density.takeIf { it > 0f } ?: 3f
     var widthPx: Int
     var heightPx: Int
 
@@ -110,21 +116,17 @@ class FoldStateMonitor(context: Context) {
       widthPx = bounds.width()
       heightPx = bounds.height()
     } else {
-      val dm = DisplayMetrics()
-      @Suppress("DEPRECATION")
-      windowManager?.defaultDisplay?.getRealMetrics(dm)
       widthPx = dm.widthPixels
       heightPx = dm.heightPixels
     }
 
     if (widthPx <= 0 || heightPx <= 0) {
-      val dm = appContext.resources.displayMetrics
       widthPx = dm.widthPixels.coerceAtLeast(1)
       heightPx = dm.heightPixels.coerceAtLeast(1)
     }
 
     val isLandscape = widthPx > heightPx ||
-      appContext.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+      displayCtx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     return DisplaySnapshot(
       widthPx = widthPx,

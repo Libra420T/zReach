@@ -80,6 +80,7 @@ fun InteractivePadSandboxCard(
   val engine = remember { TouchpadGestureEngine() }
 
   var sandboxWidthPx by remember { mutableFloatStateOf(400f) }
+  var cursorInitialized by remember { mutableStateOf(false) }
 
   // Target zones normalized in sandbox
   var target1Hits by remember { mutableIntStateOf(0) }
@@ -148,7 +149,7 @@ fun InteractivePadSandboxCard(
     ) {
       val boxW = constraints.maxWidth.toFloat()
       val boxH = constraints.maxHeight.toFloat()
-      // Scale pad nicely into sandbox (55% of real dp size so even 260dp fits cleanly)
+      // Scale pad nicely into sandbox (62% of real dp size so even 260dp fits cleanly)
       val previewPadDp = (config.padDiameterDp * 0.62f).coerceIn(76f, 150f)
       val previewPadPx = previewPadDp * density
 
@@ -160,6 +161,10 @@ fun InteractivePadSandboxCard(
           density = density,
           padDiameterDp = previewPadDp,
         )
+        if (!cursorInitialized && boxW > 0f && boxH > 0f) {
+          cursorInitialized = true
+          engine.setCursorPosition(boxW * 0.42f, boxH * 0.36f)
+        }
         sandboxCursorX = engine.cursorX
         sandboxCursorY = engine.cursorY
       }

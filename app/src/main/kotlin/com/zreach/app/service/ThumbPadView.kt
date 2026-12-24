@@ -30,7 +30,7 @@ class RoundPadCanvasView(
   context: Context,
   private val onTouchPadEvent: (MotionEvent) -> Boolean,
 ) : View(context) {
-  private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+  private var density = context.resources.displayMetrics.density.coerceAtLeast(1f)
 
   private var config: ZReachConfig = ZReachConfig()
   private var isTouching: Boolean = false
@@ -57,9 +57,19 @@ class RoundPadCanvasView(
     isFakeBoldText = true
   }
 
+  fun updateDensity(newDensity: Float) {
+    val next = newDensity.coerceAtLeast(1f)
+    if (next != density) {
+      density = next
+      rimDashPaint.pathEffect = DashPathEffect(floatArrayOf(8f * density, 8f * density), 0f)
+      badgePaint.textSize = 11f * density
+    }
+  }
+
   fun applyConfig(newConfig: ZReachConfig) {
     config = newConfig
     updateAlpha()
+    requestLayout()
     invalidate()
   }
 
@@ -92,6 +102,14 @@ class RoundPadCanvasView(
       config.padActiveOpacity
     }
     alpha = targetAlpha.coerceIn(0.05f, 1.0f)
+  }
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    val desired = (config.padDiameterDp * density).toInt().coerceAtLeast(64)
+    setMeasuredDimension(
+      resolveSize(desired, widthMeasureSpec),
+      resolveSize(desired, heightMeasureSpec),
+    )
   }
 
   @SuppressLint("ClickableViewAccessibility")
@@ -204,7 +222,7 @@ class ThumbPadContainerView(
   onTouchPadEvent: (MotionEvent) -> Boolean,
   private val onOrbitAction: (PadAction) -> Unit,
 ) : FrameLayout(context) {
-  private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+  private var density = context.resources.displayMetrics.density.coerceAtLeast(1f)
   val padCanvas = RoundPadCanvasView(context, onTouchPadEvent)
 
   private val orbitButtons = mutableListOf<Pair<ImageView, () -> PadAction>>()
@@ -235,13 +253,26 @@ class ThumbPadContainerView(
     }
   }
 
+  fun updateDensity(newDensity: Float) {
+    density = newDensity.coerceAtLeast(1f)
+    padCanvas.updateDensity(density)
+  }
+
   fun totalWindowSizePx(config: ZReachConfig): Int {
     val padPx = (config.padDiameterDp * density).toInt()
     val extraMargin = if (config.padShowOrbitButtons) (48 * density).toInt() else (12 * density).toInt()
-    return padPx + extraMargin
+    return (padPx + extraMargin).coerceAtLeast(96)
   }
 
-  fun padDiameterPx(config: ZReachConfig): Int = (config.padDiameterDp * density).toInt()
+  fun padDiameterPx(config: ZReachConfig): Int = (config.padDiameterDp * density).toInt().coerceAtLeast(64)
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    val desired = totalWindowSizePx(currentConfig)
+    super.onMeasure(
+      MeasureSpec.makeMeasureSpec(desired, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(desired, MeasureSpec.EXACTLY),
+    )
+  }
 
   fun applyConfig(config: ZReachConfig, isOnRightHalf: Boolean) {
     currentConfig = config
@@ -257,11 +288,10 @@ class ThumbPadContainerView(
     val cx = containerSize * 0.5f
     val cy = containerSize * 0.5f
 
-    // Orbit angles shift gracefully to the inner side of the screen so buttons are never clipped at screen edge
     val anglesDeg = if (isOnRightHalf) {
-      listOf(-122.0, 180.0, 122.0) // top-left, mid-left, bottom-left of circle
+      listOf(-122.0, 180.0, 122.0)
     } else {
-      listOf(-58.0, 0.0, 58.0) // top-right, mid-right, bottom-right of circle
+      listOf(-58.0, 0.0, 58.0)
     }
 
     val accentColor = config.padAccentColorArgb.toInt()
@@ -290,6 +320,7 @@ class ThumbPadContainerView(
         btn.contentDescription = action.label
       }
     }
+    requestLayout()
   }
 
   private fun iconResForAction(action: PadAction): Int {
@@ -315,23 +346,35 @@ class CollapsedEdgePillView(
   context: Context,
   private val onExpand: () -> Unit,
 ) : View(context) {
-  private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+  private var density = context.resources.displayMetrics.density.coerceAtLeast(1f)
   private var config = ZReachConfig()
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
   private val pillRect = RectF()
 
-  val pillWidthPx: Int get() = (24 * density).toInt()
-  val pillHeightPx: Int get() = (74 * density).toInt()
+  val pillWidthPx: Int get() = (24 * density).toInt().coerceAtLeast(24)
+  val pillHeightPx: Int get() = (74 * density).toInt().coerceAtLeast(74)
 
   init {
     setOnClickListener { onExpand() }
   }
 
+  fun updateDensity(newDensity: Float) {
+    density = newDensity.coerceAtLeast(1f)
+  }
+
   fun applyConfig(newConfig: ZReachConfig) {
     config = newConfig
     alpha = (config.padActiveOpacity * 0.85f).coerceIn(0.35f, 0.95f)
+    requestLayout()
     invalidate()
+  }
+
+  override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    setMeasuredDimension(
+      resolveSize(pillWidthPx, widthMeasureSpec),
+      resolveSize(pillHeightPx, heightMeasureSpec),
+    )
   }
 
   override fun onDraw(canvas: Canvas) {
@@ -352,7 +395,6 @@ class CollapsedEdgePillView(
     strokePaint.strokeWidth = 2f * density
     canvas.drawRoundRect(pillRect, w * 0.5f, w * 0.5f, strokePaint)
 
-    // Grip bar in center
     val barX = if (config.collapsedPillSide == EdgeSide.RIGHT) w * 0.45f else w * 0.55f
     strokePaint.strokeWidth = 3f * density
     strokePaint.strokeCap = Paint.Cap.ROUND

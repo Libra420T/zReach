@@ -172,9 +172,11 @@ fun ZReachMainScreen(
 
           SettingsTab.FOLD_SYSTEM -> FoldSystemTab(
             config = config,
+            runtimeStatus = runtimeStatus,
             permissionHealth = permissionHealth,
             installedApps = installedApps,
             onUpdateConfig = onUpdateConfig,
+            onServiceCommand = onServiceCommand,
             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
             onOpenAppInfoSettings = onOpenAppInfoSettings,
             onOpenOverlaySettings = onOpenOverlaySettings,
@@ -279,10 +281,12 @@ private fun ZReachTopHeader(
         )
       }
       Text(
-        text = if (runtimeStatus.serviceConnected) {
-          if (foldDiagnostics.overlayShouldShow) "Thumb mouse active" else "Service ready • Standby"
-        } else {
-          "Enable Accessibility to launch overlay"
+        text = when {
+          !runtimeStatus.serviceConnected -> "Enable Accessibility to launch overlay"
+          runtimeStatus.overlayVisible -> "Active • ${runtimeStatus.activeOverlayType}"
+          foldDiagnostics.overlayShouldShow && !runtimeStatus.overlayError.isNullOrBlank() -> "Overlay error — check Fold & System"
+          foldDiagnostics.overlayShouldShow -> "Attaching overlay..."
+          else -> "Service ready • Standby"
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -88,6 +88,13 @@ enum class AppThemeMode(val label: String) {
   LIGHT("Light"),
 }
 
+@Serializable
+enum class OverlayWindowMode(val label: String, val description: String) {
+  AUTO("Auto (Smart)", "Tries Accessibility Overlay and falls back to App Overlay if needed"),
+  APP_OVERLAY("App Overlay", "Uses Display Over Other Apps (reliable on Samsung One UI)"),
+  ACCESSIBILITY_OVERLAY("Accessibility Layer", "Uses AccessibilityService overlay layer"),
+}
+
 enum class ActionCategory(val label: String) {
   CURSOR("Cursor"),
   NAVIGATION("Navigation"),
@@ -219,6 +226,7 @@ data class ZReachConfig(
   val activationMode: ActivationMode = ActivationMode.UNFOLDED_ONLY,
   val minUnfoldedWidthDp: Int = 540,
   val allowInLandscape: Boolean = true,
+  val overlayWindowMode: OverlayWindowMode = OverlayWindowMode.AUTO,
 
   // Position & Layout
   val padPositionPreset: PadPositionPreset = PadPositionPreset.BOTTOM_RIGHT,

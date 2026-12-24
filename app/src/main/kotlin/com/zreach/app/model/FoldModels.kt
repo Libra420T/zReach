@@ -74,6 +74,10 @@ data class PermissionHealth(
 data class ServiceRuntimeStatus(
   val serviceConnected: Boolean = false,
   val overlayVisible: Boolean = false,
+  val padAttached: Boolean = false,
+  val cursorAttached: Boolean = false,
+  val activeOverlayType: String = "None",
+  val overlayError: String? = null,
   val minimizedToPill: Boolean = false,
   val manualPaused: Boolean = false,
   val dragLockActive: Boolean = false,

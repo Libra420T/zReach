@@ -68,7 +68,7 @@ class ZReachAccessibilityService : AccessibilityService() {
       overlayManager.setTemporaryTouchPassThrough(passThrough)
     }
     overlayManager = MouseOverlayManager(
-      context = this,
+      service = this,
       gestureDispatcher = gestureDispatcher,
       onPersistPosition = { xPct, yPct, landscape, pillSide ->
         serviceScope.launch {
@@ -113,7 +113,12 @@ class ZReachAccessibilityService : AccessibilityService() {
         config to snapshot
       }.collectLatest { (config, snapshot) ->
         latestConfig = config
-        overlayManager.updateScreenGeometry(snapshot.widthPx, snapshot.heightPx, snapshot.isLandscape)
+        overlayManager.updateScreenGeometry(
+          widthPx = snapshot.widthPx,
+          heightPx = snapshot.heightPx,
+          landscape = snapshot.isLandscape,
+          displayDensity = snapshot.density,
+        )
         overlayManager.applyConfig(config)
         evaluateAndApplyVisibility()
       }
@@ -126,6 +131,7 @@ class ZReachAccessibilityService : AccessibilityService() {
           ServiceCommand.ToggleMinimizedPill -> overlayManager.toggleMinimized()
           ServiceCommand.EnterRepositionMode -> overlayManager.enterRepositionMode()
           ServiceCommand.CenterCursor -> overlayManager.centerCursor()
+          ServiceCommand.ReattachOverlay -> overlayManager.reattach()
         }
       }
     }

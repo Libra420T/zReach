@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +28,7 @@ import androidx.compose.material.icons.rounded.DevicesFold
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
@@ -68,7 +67,6 @@ import com.zreach.app.ui.theme.StatusGood
 import com.zreach.app.ui.theme.StatusWarn
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OverviewTab(
   config: ZReachConfig,
@@ -155,32 +153,67 @@ fun OverviewTab(
         }
       }
 
+      // Overlay Error Alert if window attachment failed
+      AnimatedVisibility(visible = runtimeStatus.serviceConnected && foldDiagnostics.overlayShouldShow && (!runtimeStatus.overlayVisible || runtimeStatus.overlayError != null)) {
+        Surface(
+          shape = RoundedCornerShape(24.dp),
+          color = MaterialTheme.colorScheme.errorContainer,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.WarningAmber,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Overlay Not Attached",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+              )
+              Text(
+                text = runtimeStatus.overlayError ?: "Try switching Overlay Window Mode in Fold & System or tapping Re-attach.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+              )
+            }
+            FilledTonalButton(
+              onClick = { onServiceCommand(ServiceCommand.ReattachOverlay) },
+              shape = CircleShape,
+            ) {
+              Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+              Text("  Retry")
+            }
+          }
+        }
+      }
+
       if (isWide) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(16.dp),
           verticalAlignment = Alignment.Top,
         ) {
-          Column(
+          FoldTelemetryCard(
+            config = config,
+            runtimeStatus = runtimeStatus,
+            foldDiagnostics = foldDiagnostics,
+            onSelectActivationMode = onSelectActivationMode,
+            onServiceCommand = onServiceCommand,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-          ) {
-            FoldTelemetryCard(
-              config = config,
-              runtimeStatus = runtimeStatus,
-              foldDiagnostics = foldDiagnostics,
-              onSelectActivationMode = onSelectActivationMode,
-              onServiceCommand = onServiceCommand,
-            )
-            PresetsCard(onApplyPreset = onApplyPreset)
-          }
-          Column(
+          )
+          InteractivePadSandboxCard(
+            config = config,
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-          ) {
-            InteractivePadSandboxCard(config = config)
-          }
+          )
         }
+        PresetsCard(onApplyPreset = onApplyPreset)
       } else {
         FoldTelemetryCard(
           config = config,
@@ -204,6 +237,7 @@ private fun FoldTelemetryCard(
   foldDiagnostics: FoldDiagnostics,
   onSelectActivationMode: (ActivationMode) -> Unit,
   onServiceCommand: (ServiceCommand) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val snap = foldDiagnostics.snapshot
   val posture = foldDiagnostics.posture
@@ -212,20 +246,21 @@ private fun FoldTelemetryCard(
     title = "Fold Posture & Trigger Rule",
     subtitle = foldDiagnostics.reason,
     icon = Icons.Rounded.DevicesFold,
+    modifier = modifier,
     trailingBadge = {
-      val (bg, fg) = when {
-        !runtimeStatus.serviceConnected -> StatusWarn.copy(alpha = 0.2f) to StatusWarn
-        foldDiagnostics.overlayShouldShow -> StatusGood.copy(alpha = 0.2f) to StatusGood
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+      val (bg, fg, label) = when {
+        !runtimeStatus.serviceConnected -> Triple(StatusWarn.copy(alpha = 0.2f), StatusWarn, posture.badgeText)
+        runtimeStatus.overlayVisible -> Triple(StatusGood.copy(alpha = 0.2f), StatusGood, "Pad Live")
+        foldDiagnostics.overlayShouldShow -> Triple(StatusAlert.copy(alpha = 0.2f), StatusAlert, "Detached")
+        else -> Triple(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant, posture.badgeText)
       }
       StatusPillBadge(
-        text = if (foldDiagnostics.overlayShouldShow && runtimeStatus.serviceConnected) "Pad Live" else posture.badgeText,
+        text = label,
         containerColor = bg,
         contentColor = fg,
       )
     },
   ) {
-    // Visual Foldable Posture Diagram + Live Metrics
     Surface(
       shape = RoundedCornerShape(22.dp),
       color = MaterialTheme.colorScheme.surfaceContainer,
@@ -255,9 +290,14 @@ private fun FoldTelemetryCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
-          val hingeText = snap.hingeAngleDegrees?.let { "Hinge ${it.roundToInt()}°" } ?: "Geometry auto-detect"
+          val overlayInfo = if (runtimeStatus.overlayVisible) {
+            runtimeStatus.activeOverlayType
+          } else {
+            "Threshold ≥ ${config.minUnfoldedWidthDp} dp"
+          }
+          val hingeText = snap.hingeAngleDegrees?.let { "Hinge ${it.roundToInt()}°" } ?: "Geometry detect"
           Text(
-            text = "$hingeText • Threshold ≥ ${config.minUnfoldedWidthDp} dp",
+            text = "$hingeText • $overlayInfo",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
           )
@@ -290,7 +330,7 @@ private fun FoldTelemetryCard(
           Icon(
             imageVector = if (runtimeStatus.manualPaused) Icons.Rounded.PlayCircle else Icons.Rounded.PauseCircle,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
           )
           Text(if (runtimeStatus.manualPaused) "  Resume" else "  Pause")
         }
@@ -298,22 +338,22 @@ private fun FoldTelemetryCard(
           onClick = { onServiceCommand(ServiceCommand.EnterRepositionMode) },
           shape = CircleShape,
         ) {
-          Icon(Icons.Rounded.OpenWith, contentDescription = null, modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
           Text("  Move Pad")
         }
         FilledTonalButton(
           onClick = { onServiceCommand(ServiceCommand.ToggleMinimizedPill) },
           shape = CircleShape,
         ) {
-          Icon(Icons.Rounded.VerticalAlignBottom, contentDescription = null, modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.VerticalAlignBottom, contentDescription = null, modifier = Modifier.size(16.dp))
           Text(if (runtimeStatus.minimizedToPill) "  Expand" else "  Pill Mode")
         }
         FilledTonalButton(
           onClick = { onServiceCommand(ServiceCommand.CenterCursor) },
           shape = CircleShape,
         ) {
-          Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(18.dp))
-          Text("  Center Cursor")
+          Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
+          Text("  Center")
         }
       }
     }
@@ -351,7 +391,6 @@ private fun FoldDiagramGraphic(
       }
 
       FoldPosture.HALF_OPEN_TABLETOP -> {
-        // Horizontal hinge
         drawRoundRect(
           color = fillColor,
           topLeft = Offset(8f, 4f),
@@ -370,7 +409,6 @@ private fun FoldDiagramGraphic(
       }
 
       else -> {
-        // Unfolded / Book wide inner panel with thumb pad circle
         drawRoundRect(
           color = fillColor,
           topLeft = Offset(4f, 4f),
@@ -415,7 +453,7 @@ private fun PresetsCard(onApplyPreset: (ZReachPreset) -> Unit) {
           color = MaterialTheme.colorScheme.surfaceContainer,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
           modifier = Modifier
-            .width(168.dp)
+            .width(184.dp)
             .clip(RoundedCornerShape(22.dp))
             .clickable { onApplyPreset(preset) },
         ) {
