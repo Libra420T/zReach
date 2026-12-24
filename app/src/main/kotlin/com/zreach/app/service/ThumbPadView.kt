@@ -83,6 +83,13 @@ class RoundPadCanvasView(
     thumbLocalX: Float,
     thumbLocalY: Float,
   ) {
+    val changed = this.isIdle != isIdle ||
+      this.isTouching != isTouching ||
+      this.dragLockActive != dragLockActive ||
+      this.scrollModeActive != scrollModeActive ||
+      this.repositionModeActive != repositionModeActive ||
+      this.rimScrollActive != rimScrollActive ||
+      (isTouching && (this.thumbLocalX != thumbLocalX || this.thumbLocalY != thumbLocalY))
     this.isIdle = isIdle
     this.isTouching = isTouching
     this.dragLockActive = dragLockActive
@@ -92,7 +99,9 @@ class RoundPadCanvasView(
     this.thumbLocalX = thumbLocalX
     this.thumbLocalY = thumbLocalY
     updateAlpha()
-    invalidate()
+    if (changed) {
+      invalidate()
+    }
   }
 
   private fun updateAlpha() {
@@ -100,8 +109,10 @@ class RoundPadCanvasView(
       config.padIdleOpacity
     } else {
       config.padActiveOpacity
+    }.coerceIn(0.05f, 1.0f)
+    if (alpha != targetAlpha) {
+      alpha = targetAlpha
     }
-    alpha = targetAlpha.coerceIn(0.05f, 1.0f)
   }
 
   override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -154,12 +165,12 @@ class RoundPadCanvasView(
       canvas.drawCircle(cx, cy, outerRadius - 1f * density, glowPaint)
     }
 
-    // 3. Rim scroll dashed guide ring
+    // 3. Rim scroll dashed guide ring (matches 0.84f engine outer rim threshold)
     if (config.rimScrollEnabled) {
       rimDashPaint.color = activeAccent
       rimDashPaint.alpha = if (rimScrollActive) 210 else 65
       rimDashPaint.strokeWidth = if (rimScrollActive) 2.2f * density else 1.2f * density
-      canvas.drawCircle(cx, cy, outerRadius * 0.82f, rimDashPaint)
+      canvas.drawCircle(cx, cy, outerRadius * 0.84f, rimDashPaint)
     }
 
     // 4. Inner concentric circle & crosshair guides
@@ -225,29 +236,46 @@ class ThumbPadContainerView(
   private var density = context.resources.displayMetrics.density.coerceAtLeast(1f)
   val padCanvas = RoundPadCanvasView(context, onTouchPadEvent)
 
-  private val orbitButtons = mutableListOf<Pair<ImageView, () -> PadAction>>()
+  private data class OrbitButtonSlot(
+    val button: ImageView,
+    val bgDrawable: android.graphics.drawable.GradientDrawable,
+    val actionProvider: () -> PadAction,
+  )
+
+  private val orbitButtons = mutableListOf<OrbitButtonSlot>()
   private var currentConfig = ZReachConfig()
+  private var scrollModeActive = false
+  private var dragLockActive = false
+  private var repositionModeActive = false
 
   init {
     clipChildren = false
     clipToPadding = false
     addView(padCanvas)
     repeat(3) { idx ->
+      val bg = android.graphics.drawable.GradientDrawable().apply {
+        shape = android.graphics.drawable.GradientDrawable.OVAL
+      }
       val btn = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_INSIDE
         setPadding((6 * density).toInt(), (6 * density).toInt(), (6 * density).toInt(), (6 * density).toInt())
         elevation = 4 * density
+        background = bg
       }
       addView(btn)
-      orbitButtons += btn to {
-        when (idx) {
-          0 -> currentConfig.orbitTopAction
-          1 -> currentConfig.orbitSideAction
-          else -> currentConfig.orbitBottomAction
-        }
-      }
+      orbitButtons += OrbitButtonSlot(
+        button = btn,
+        bgDrawable = bg,
+        actionProvider = {
+          when (idx) {
+            0 -> currentConfig.orbitTopAction
+            1 -> currentConfig.orbitSideAction
+            else -> currentConfig.orbitBottomAction
+          }
+        },
+      )
       btn.setOnClickListener {
-        val action = orbitButtons[idx].second()
+        val action = orbitButtons[idx].actionProvider()
         onOrbitAction(action)
       }
     }
@@ -260,7 +288,7 @@ class ThumbPadContainerView(
 
   fun totalWindowSizePx(config: ZReachConfig): Int {
     val padPx = (config.padDiameterDp * density).toInt()
-    val extraMargin = if (config.padShowOrbitButtons) (48 * density).toInt() else (12 * density).toInt()
+    val extraMargin = if (config.padShowOrbitButtons) (56 * density).toInt() else (12 * density).toInt()
     return (padPx + extraMargin).coerceAtLeast(96)
   }
 
@@ -280,8 +308,7 @@ class ThumbPadContainerView(
 
     val containerSize = totalWindowSizePx(config)
     val padPx = padDiameterPx(config)
-    val padParams = LayoutParams(padPx, padPx, Gravity.CENTER)
-    padCanvas.layoutParams = padParams
+    padCanvas.layoutParams = LayoutParams(padPx, padPx, Gravity.CENTER)
 
     val btnSize = (30 * density).toInt()
     val orbitRadius = (padPx * 0.5f) + (btnSize * 0.34f)
@@ -294,33 +321,59 @@ class ThumbPadContainerView(
       listOf(-58.0, 0.0, 58.0)
     }
 
-    val accentColor = config.padAccentColorArgb.toInt()
-    val fillColor = config.padFillColorArgb.toInt()
-
-    orbitButtons.forEachIndexed { idx, (btn, actionProvider) ->
-      val action = actionProvider()
+    orbitButtons.forEachIndexed { idx, slot ->
+      val action = slot.actionProvider()
       if (!config.padShowOrbitButtons || action == PadAction.NONE) {
-        btn.visibility = View.GONE
+        slot.button.visibility = View.GONE
       } else {
-        btn.visibility = View.VISIBLE
-        btn.setImageResource(iconResForAction(action))
-        btn.setColorFilter(accentColor)
-        btn.background = android.graphics.drawable.GradientDrawable().apply {
-          shape = android.graphics.drawable.GradientDrawable.OVAL
-          setColor(Color.argb(225, Color.red(fillColor), Color.green(fillColor), Color.blue(fillColor)))
-          setStroke((1.5f * density).toInt(), accentColor)
-        }
+        slot.button.visibility = View.VISIBLE
+        slot.button.setImageResource(iconResForAction(action))
         val rad = Math.toRadians(anglesDeg[idx])
         val bx = (cx + cos(rad) * orbitRadius - btnSize * 0.5f).toInt()
         val by = (cy + sin(rad) * orbitRadius - btnSize * 0.5f).toInt()
-        btn.layoutParams = LayoutParams(btnSize, btnSize).apply {
+        slot.button.layoutParams = LayoutParams(btnSize, btnSize).apply {
           leftMargin = bx
           topMargin = by
         }
-        btn.contentDescription = action.label
+        slot.button.contentDescription = action.label
       }
     }
+    refreshOrbitStyles()
     requestLayout()
+  }
+
+  fun updateModeStates(dragLock: Boolean, scrollMode: Boolean, repositionMode: Boolean) {
+    if (dragLockActive == dragLock && scrollModeActive == scrollMode && repositionModeActive == repositionMode) {
+      return
+    }
+    dragLockActive = dragLock
+    scrollModeActive = scrollMode
+    repositionModeActive = repositionMode
+    refreshOrbitStyles()
+  }
+
+  private fun refreshOrbitStyles() {
+    val accentColor = currentConfig.padAccentColorArgb.toInt()
+    val fillColor = currentConfig.padFillColorArgb.toInt()
+    orbitButtons.forEach { slot ->
+      val action = slot.actionProvider()
+      if (!currentConfig.padShowOrbitButtons || action == PadAction.NONE) return@forEach
+      val activeHighlight = when (action) {
+        PadAction.TOGGLE_SCROLL_MODE -> if (scrollModeActive) Color.parseColor("#5CE8B2") else null
+        PadAction.TOGGLE_DRAG_LOCK -> if (dragLockActive) Color.parseColor("#FF7A8A") else null
+        PadAction.REPOSITION_PAD -> if (repositionModeActive) Color.parseColor("#FFC55C") else null
+        else -> null
+      }
+      if (activeHighlight != null) {
+        slot.button.setColorFilter(Color.parseColor("#0B1117"))
+        slot.bgDrawable.setColor(activeHighlight)
+        slot.bgDrawable.setStroke((2.0f * density).toInt(), Color.WHITE)
+      } else {
+        slot.button.setColorFilter(accentColor)
+        slot.bgDrawable.setColor(Color.argb(225, Color.red(fillColor), Color.green(fillColor), Color.blue(fillColor)))
+        slot.bgDrawable.setStroke((1.5f * density).toInt(), accentColor)
+      }
+    }
   }
 
   private fun iconResForAction(action: PadAction): Int {
@@ -339,24 +392,63 @@ class ThumbPadContainerView(
 }
 
 /**
- * Sleek edge pill handle when the round thumb pad is minimized.
+ * Sleek edge pill handle when the round thumb pad is minimized. Supports 1-tap expand and vertical slide.
  */
 @SuppressLint("ViewConstructor")
 class CollapsedEdgePillView(
   context: Context,
   private val onExpand: () -> Unit,
+  private val onVerticalDragDelta: (dyPx: Float) -> Unit = {},
 ) : View(context) {
   private var density = context.resources.displayMetrics.density.coerceAtLeast(1f)
   private var config = ZReachConfig()
   private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
   private val pillRect = RectF()
+  private var downRawY = 0f
+  private var lastRawY = 0f
+  private var dragging = false
 
   val pillWidthPx: Int get() = (24 * density).toInt().coerceAtLeast(24)
   val pillHeightPx: Int get() = (74 * density).toInt().coerceAtLeast(74)
 
-  init {
-    setOnClickListener { onExpand() }
+  @SuppressLint("ClickableViewAccessibility")
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        downRawY = event.rawY
+        lastRawY = event.rawY
+        dragging = false
+        return true
+      }
+
+      MotionEvent.ACTION_MOVE -> {
+        val totalDy = kotlin.math.abs(event.rawY - downRawY)
+        val stepDy = event.rawY - lastRawY
+        lastRawY = event.rawY
+        if (!dragging && totalDy > 10f * density) {
+          dragging = true
+        }
+        if (dragging) {
+          onVerticalDragDelta(stepDy)
+        }
+        return true
+      }
+
+      MotionEvent.ACTION_UP -> {
+        if (!dragging) {
+          onExpand()
+        }
+        dragging = false
+        return true
+      }
+
+      MotionEvent.ACTION_CANCEL -> {
+        dragging = false
+        return true
+      }
+    }
+    return super.onTouchEvent(event)
   }
 
   fun updateDensity(newDensity: Float) {
@@ -365,7 +457,8 @@ class CollapsedEdgePillView(
 
   fun applyConfig(newConfig: ZReachConfig) {
     config = newConfig
-    alpha = (config.padActiveOpacity * 0.85f).coerceIn(0.35f, 0.95f)
+    val nextAlpha = (config.padActiveOpacity * 0.85f).coerceIn(0.35f, 0.95f)
+    if (alpha != nextAlpha) alpha = nextAlpha
     requestLayout()
     invalidate()
   }

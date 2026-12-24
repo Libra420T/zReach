@@ -63,15 +63,21 @@ class MouseOverlayManager(
   private var padCenterX = 0f
   private var padCenterY = 0f
 
+  // Tracks exact WindowManager ownership & async addView state so View.isAttachedToWindow timing never triggers duplicate addView()
+  private val viewWindowManagers = mutableMapOf<View, WindowManager>()
+  private val pendingAttachViews = mutableSetOf<View>()
+
   private val cursorView = CursorView(service)
   private val padContainer: ThumbPadContainerView = ThumbPadContainerView(
     context = service,
     onTouchPadEvent = ::onPadTouchEvent,
     onOrbitAction = ::onOrbitButtonClicked,
   )
-  private val collapsedPillView: CollapsedEdgePillView = CollapsedEdgePillView(service) {
-    setMinimized(false)
-  }
+  private val collapsedPillView: CollapsedEdgePillView = CollapsedEdgePillView(
+    context = service,
+    onExpand = { setMinimized(false) },
+    onVerticalDragDelta = ::slideCollapsedPillVertically,
+  )
   private val radialMenuView: RadialMenuView = RadialMenuView(
     context = service,
     onSelectAction = { action ->
@@ -87,6 +93,33 @@ class MouseOverlayManager(
   private val radialParams = createBaseOverlayParams(touchable = true, windowType = activeWindowType).apply {
     width = WindowManager.LayoutParams.MATCH_PARENT
     height = WindowManager.LayoutParams.MATCH_PARENT
+  }
+
+  private val attachListener = object : View.OnAttachStateChangeListener {
+    override fun onViewAttachedToWindow(v: View) {
+      pendingAttachViews.remove(v)
+      val activePadView = if (minimized && config.collapsedPillEnabled) collapsedPillView else padContainer
+      if (isViewPresent(cursorView) && isViewPresent(activePadView)) {
+        lastOverlayError = null
+      }
+      if (visible) {
+        publishAttachmentStatus()
+      }
+    }
+
+    override fun onViewDetachedFromWindow(v: View) {
+      pendingAttachViews.remove(v)
+      viewWindowManagers.remove(v)
+      if (visible) {
+        publishAttachmentStatus()
+      }
+    }
+  }
+
+  init {
+    listOf(cursorView, padContainer, collapsedPillView, radialMenuView).forEach { view ->
+      view.addOnAttachStateChangeListener(attachListener)
+    }
   }
 
   private val vibrator: Vibrator? by lazy {
@@ -119,6 +152,40 @@ class MouseOverlayManager(
     handleEngineEvents(engine.onTick(SystemClock.uptimeMillis(), config))
   }
 
+  private fun isViewPresent(view: View): Boolean {
+    return view in pendingAttachViews || view.isAttachedToWindow || view.parent != null
+  }
+
+  private fun isViewAttachedToCurrentWm(view: View): Boolean {
+    return isViewPresent(view) && viewWindowManagers[view] === activeWindowManager
+  }
+
+  fun isPadActivelyTouching(): Boolean = isTouching
+
+  fun safeGestureAnchorFor(x: Float, y: Float): Pair<Float, Float> {
+    if (!isPointOverActivePad(x, y)) return x to y
+    val halfWin = if (minimized && collapsedPillView.isAttachedToWindow) {
+      pillParams.width * 0.5f
+    } else {
+      padContainer.totalWindowSizePx(config) * 0.5f
+    }
+    val clearance = halfWin + (20f * density)
+    val edgePad = 32f * density
+    val shiftLeftX = padCenterX - clearance
+    if (shiftLeftX >= edgePad) {
+      return shiftLeftX to y
+    }
+    val shiftRightX = padCenterX + clearance
+    if (shiftRightX <= screenWidthPx - edgePad) {
+      return shiftRightX to y
+    }
+    val shiftAboveY = padCenterY - clearance
+    if (shiftAboveY >= edgePad) {
+      return x to shiftAboveY
+    }
+    return x to (padCenterY + clearance).coerceAtMost(screenHeightPx - edgePad)
+  }
+
   fun updateScreenGeometry(widthPx: Int, heightPx: Int, landscape: Boolean, displayDensity: Float) {
     val nextDensity = displayDensity.coerceAtLeast(1f)
     val changed = widthPx != screenWidthPx ||
@@ -148,12 +215,12 @@ class MouseOverlayManager(
 
   fun isPointOverActivePad(x: Float, y: Float): Boolean {
     if (!visible) return false
-    if (minimized && collapsedPillView.isAttachedToWindow) {
+    if (minimized && isViewPresent(collapsedPillView)) {
       val left = pillParams.x.toFloat()
       val top = pillParams.y.toFloat()
       return x in left..(left + pillParams.width) && y in top..(top + pillParams.height)
     }
-    if (!padContainer.isAttachedToWindow) return false
+    if (!isViewPresent(padContainer)) return false
     val halfWin = padContainer.totalWindowSizePx(config) * 0.5f
     val padSlop = 12f * density
     return x in (padCenterX - halfWin - padSlop)..(padCenterX + halfWin + padSlop) &&
@@ -195,6 +262,12 @@ class MouseOverlayManager(
       scrollMode = engine.scrollModeActive,
       isIdle = engine.isIdle,
     )
+    syncCursorAlphaLayoutParam()
+    padContainer.updateModeStates(
+      dragLock = engine.dragLockActive,
+      scrollMode = engine.scrollModeActive,
+      repositionMode = engine.repositionModeActive,
+    )
     collapsedPillView.applyConfig(config)
 
     if (visible && windowModeChanged) {
@@ -205,12 +278,24 @@ class MouseOverlayManager(
   }
 
   fun show() {
-    if (visible) {
-      // Ensure views are truly attached; if detached externally, re-attach
-      val padAttached = padContainer.isAttachedToWindow || collapsedPillView.isAttachedToWindow
-      if (cursorView.isAttachedToWindow && padAttached) return
-      visible = false
+    val desiredType = resolvePreferredWindowType(config)
+    val activePadView = if (minimized && config.collapsedPillEnabled) collapsedPillView else padContainer
+    if (
+      visible &&
+      lastOverlayError == null &&
+      activeWindowType == desiredType &&
+      isViewAttachedToCurrentWm(cursorView) &&
+      isViewAttachedToCurrentWm(activePadView)
+    ) {
+      layoutOverlays()
+      publishAttachmentStatus()
+      return
     }
+
+    // Ensure clean state before re-attaching (prevents duplicate WindowManager.addView crashes)
+    detachAllOverlays()
+    gestureDispatcher.cancelActiveScroll()
+    gestureDispatcher.cancelActiveDrag()
 
     visible = true
     minimized = false
@@ -218,7 +303,6 @@ class MouseOverlayManager(
     lastOverlayError = null
     handleEngineEvents(engine.clearActiveModes())
 
-    val desiredType = resolvePreferredWindowType(config)
     refreshWindowManagerForType(desiredType)
     applyWindowTypeToParams(desiredType)
 
@@ -226,6 +310,7 @@ class MouseOverlayManager(
     layoutOverlays()
     cursorView.applyConfig(config)
     cursorView.setModes(dragLock = false, scrollMode = false, isIdle = false)
+    syncCursorAlphaLayoutParam()
     padContainer.padCanvas.updateVisualState(
       isIdle = false,
       isTouching = false,
@@ -236,6 +321,7 @@ class MouseOverlayManager(
       thumbLocalX = -1f,
       thumbLocalY = -1f,
     )
+    padContainer.updateModeStates(dragLock = false, scrollMode = false, repositionMode = false)
 
     attachWithFallback(desiredType)
     scheduleIdleTimer()
@@ -243,18 +329,21 @@ class MouseOverlayManager(
   }
 
   fun hide() {
-    if (!visible && !cursorView.isAttachedToWindow && !padContainer.isAttachedToWindow && !collapsedPillView.isAttachedToWindow) {
-      return
-    }
+    val hasAnyView = visible ||
+      isViewPresent(cursorView) ||
+      isViewPresent(padContainer) ||
+      isViewPresent(collapsedPillView) ||
+      isViewPresent(radialMenuView)
+    if (!hasAnyView) return
+
     visible = false
     isTouching = false
     handler.removeCallbacksAndMessages(null)
+    gestureDispatcher.cancelActiveScroll()
     gestureDispatcher.cancelActiveDrag()
     handleEngineEvents(engine.clearActiveModes())
     dismissRadialMenu()
-    detachViewSafe(cursorView)
-    detachViewSafe(padContainer)
-    detachViewSafe(collapsedPillView)
+    detachAllOverlays()
     ZReachRuntimeBus.updateRuntimeStatus {
       it.copy(
         overlayVisible = false,
@@ -307,7 +396,7 @@ class MouseOverlayManager(
   }
 
   fun setTemporaryTouchPassThrough(passThrough: Boolean) {
-    if (!visible || minimized || !padContainer.isAttachedToWindow) return
+    if (!visible || minimized || !isViewPresent(padContainer)) return
     val currentFlag = padParams.flags
     val nextFlag = if (passThrough) {
       currentFlag or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -316,7 +405,7 @@ class MouseOverlayManager(
     }
     if (currentFlag != nextFlag) {
       padParams.flags = nextFlag
-      runCatching { activeWindowManager?.updateViewLayout(padContainer, padParams) }
+      updateViewLayoutSafe(padContainer, padParams)
     }
   }
 
@@ -324,21 +413,18 @@ class MouseOverlayManager(
     val cursorOk = attachCursorView()
     val padOk = attachPadOrPill()
     if ((!cursorOk || !padOk) && config.overlayWindowMode == OverlayWindowMode.AUTO) {
-      val fallbackType = if (initialType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) {
-        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-      } else if (Settings.canDrawOverlays(service)) {
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+      val fallbackType = if (initialType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) {
+        if (Settings.canDrawOverlays(service)) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else null
       } else {
-        null
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
       }
 
       if (fallbackType != null && fallbackType != initialType) {
-        detachViewSafe(cursorView)
-        detachViewSafe(padContainer)
-        detachViewSafe(collapsedPillView)
+        detachAllOverlays()
         lastOverlayError = null
         refreshWindowManagerForType(fallbackType)
         applyWindowTypeToParams(fallbackType)
+        syncCursorAlphaLayoutParam()
         layoutOverlays()
         attachCursorView()
         attachPadOrPill()
@@ -359,8 +445,9 @@ class MouseOverlayManager(
       }
 
       OverlayWindowMode.AUTO -> {
-        if (canDraw) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        // Accessibility Layer first (matches UI description, avoids Android untrusted-touch caps & works cleanly on One UI),
+        // with automatic fallback to TYPE_APPLICATION_OVERLAY in attachWithFallback() if needed.
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
       }
     }
   }
@@ -368,14 +455,17 @@ class MouseOverlayManager(
   private fun refreshWindowManagerForType(windowType: Int) {
     activeWindowType = windowType
     val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
-    val wm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && display != null) {
+    val wm = if (windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY) {
+      // AccessibilityService's native WindowManager carries the service window token directly
+      service.getSystemService(WindowManager::class.java)
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && display != null) {
       runCatching {
-        val winCtx = service.createWindowContext(display, windowType, null)
+        val winCtx = service.applicationContext.createWindowContext(display, windowType, null)
         winCtx.getSystemService(WindowManager::class.java)
       }.getOrNull()
     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && display != null) {
       runCatching {
-        service.createDisplayContext(display).getSystemService(WindowManager::class.java)
+        service.applicationContext.createDisplayContext(display).getSystemService(WindowManager::class.java)
       }.getOrNull()
     } else {
       null
@@ -390,9 +480,27 @@ class MouseOverlayManager(
     radialParams.type = windowType
   }
 
+  private fun syncCursorAlphaLayoutParam() {
+    val isAppOverlay = activeWindowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+    cursorView.setDelegateAlphaToWindow(isAppOverlay)
+    // Android 12+ InputDispatcher blocks cross-app touches beneath FLAG_NOT_TOUCHABLE
+    // TYPE_APPLICATION_OVERLAY windows whose LayoutParams.alpha exceeds 0.80f.
+    val desiredWindowAlpha = if (isAppOverlay) {
+      cursorView.desiredOpacityAlpha().coerceAtMost(0.78f)
+    } else {
+      1f
+    }
+    if (cursorParams.alpha != desiredWindowAlpha) {
+      cursorParams.alpha = desiredWindowAlpha
+      if (isViewAttachedToCurrentWm(cursorView)) {
+        updateViewLayoutSafe(cursorView, cursorParams)
+      }
+    }
+  }
+
   private fun publishAttachmentStatus() {
-    val cursorAttached = cursorView.isAttachedToWindow
-    val padAttached = padContainer.isAttachedToWindow || collapsedPillView.isAttachedToWindow
+    val cursorAttached = isViewPresent(cursorView)
+    val padAttached = isViewPresent(padContainer) || isViewPresent(collapsedPillView)
     val typeLabel = when {
       !cursorAttached && !padAttached -> "None"
       activeWindowType == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY -> "App Overlay"
@@ -406,8 +514,6 @@ class MouseOverlayManager(
         activeOverlayType = typeLabel,
         overlayError = lastOverlayError,
         minimizedToPill = minimized,
-        cursorX = engine.cursorX,
-        cursorY = engine.cursorY,
       )
     }
   }
@@ -426,7 +532,7 @@ class MouseOverlayManager(
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         val r = padContainer.padDiameterPx(config) * 0.5f
-        if (hypot(localX - r, localY - r) > r + (4f * density)) {
+        if (hypot(localX - r, localY - r) > r + (8f * density)) {
           return false
         }
         isTouching = true
@@ -439,7 +545,28 @@ class MouseOverlayManager(
       }
 
       MotionEvent.ACTION_MOVE -> {
-        handleEngineEvents(engine.onMove(localX, localY, event.rawX, event.rawY, now, config))
+        val historyCount = event.historySize
+        if (historyCount > 0) {
+          val rawOffsetX = event.rawX - localX
+          val rawOffsetY = event.rawY - localY
+          val allEvents = mutableListOf<EngineEvent>()
+          for (h in 0 until historyCount) {
+            val hx = event.getHistoricalX(h)
+            val hy = event.getHistoricalY(h)
+            allEvents += engine.onMove(
+              localX = hx,
+              localY = hy,
+              rawScreenX = hx + rawOffsetX,
+              rawScreenY = hy + rawOffsetY,
+              nowMs = event.getHistoricalEventTime(h),
+              config = config,
+            )
+          }
+          allEvents += engine.onMove(localX, localY, event.rawX, event.rawY, now, config)
+          handleEngineEvents(allEvents, coalesceCursor = true)
+        } else {
+          handleEngineEvents(engine.onMove(localX, localY, event.rawX, event.rawY, now, config))
+        }
         return true
       }
 
@@ -466,12 +593,16 @@ class MouseOverlayManager(
     return false
   }
 
-  private fun handleEngineEvents(events: List<EngineEvent>) {
+  private fun handleEngineEvents(events: List<EngineEvent>, coalesceCursor: Boolean = false) {
+    var pendingMoveCursor: EngineEvent.MoveCursor? = null
     for (event in events) {
       when (event) {
         is EngineEvent.MoveCursor -> {
-          updateCursorWindowPosition(event.x, event.y)
-          ZReachRuntimeBus.updateRuntimeStatus { it.copy(cursorX = event.x, cursorY = event.y) }
+          if (coalesceCursor) {
+            pendingMoveCursor = event
+          } else {
+            updateCursorWindowPosition(event.x, event.y)
+          }
         }
 
         is EngineEvent.ExecuteAction -> {
@@ -490,6 +621,18 @@ class MouseOverlayManager(
         is EngineEvent.EndDrag -> {
           cursorView.triggerPulse()
           gestureDispatcher.endDrag(event.x, event.y)
+        }
+
+        is EngineEvent.StartScroll -> {
+          gestureDispatcher.startScroll(event.x, event.y, event.initialDx, event.initialDy)
+        }
+
+        is EngineEvent.MoveScroll -> {
+          gestureDispatcher.moveScroll(event.dx, event.dy)
+        }
+
+        EngineEvent.EndScroll -> {
+          gestureDispatcher.endScroll()
         }
 
         is EngineEvent.DispatchScroll -> {
@@ -521,20 +664,37 @@ class MouseOverlayManager(
             thumbLocalX = event.thumbLocalX,
             thumbLocalY = event.thumbLocalY,
           )
+          padContainer.updateModeStates(
+            dragLock = event.dragLockActive,
+            scrollMode = event.scrollModeActive,
+            repositionMode = event.repositionModeActive,
+          )
           cursorView.setModes(
             dragLock = event.dragLockActive,
             scrollMode = event.scrollModeActive,
             isIdle = event.isIdle,
           )
-          ZReachRuntimeBus.updateRuntimeStatus {
-            it.copy(
-              dragLockActive = event.dragLockActive,
-              scrollModeActive = event.scrollModeActive,
-              repositionModeActive = event.repositionModeActive,
-            )
+          syncCursorAlphaLayoutParam()
+          ZReachRuntimeBus.updateRuntimeStatus { status ->
+            if (
+              status.dragLockActive == event.dragLockActive &&
+              status.scrollModeActive == event.scrollModeActive &&
+              status.repositionModeActive == event.repositionModeActive
+            ) {
+              status
+            } else {
+              status.copy(
+                dragLockActive = event.dragLockActive,
+                scrollModeActive = event.scrollModeActive,
+                repositionModeActive = event.repositionModeActive,
+              )
+            }
           }
         }
       }
+    }
+    if (pendingMoveCursor != null) {
+      updateCursorWindowPosition(pendingMoveCursor.x, pendingMoveCursor.y)
     }
   }
 
@@ -617,6 +777,17 @@ class MouseOverlayManager(
     updatePadWindowCoords()
   }
 
+  private fun slideCollapsedPillVertically(dyPx: Float) {
+    if (!visible || !minimized || !isViewPresent(collapsedPillView)) return
+    val minY = (40 * density).toInt()
+    val maxY = (screenHeightPx - collapsedPillView.pillHeightPx - (40 * density).toInt()).coerceAtLeast(minY)
+    val nextY = (pillParams.y + dyPx.toInt()).coerceIn(minY, maxY)
+    if (nextY != pillParams.y) {
+      pillParams.y = nextY
+      updateViewLayoutSafe(collapsedPillView, pillParams)
+    }
+  }
+
   private fun commitPadPosition() {
     val bounds = computeSafePadBounds()
     val minCenterX = bounds[0]
@@ -650,14 +821,16 @@ class MouseOverlayManager(
     padCenterY = (screenHeightPx * targetYPct).coerceIn(bounds[2], bounds[3])
 
     padContainer.applyConfig(config, isOnRightHalf = padCenterX >= screenWidthPx * 0.5f)
+    val padSizeChanged = padParams.width != padWinSize || padParams.height != padWinSize
     padParams.width = padWinSize
     padParams.height = padWinSize
-    updatePadWindowCoords()
+    updatePadWindowCoords(forceLayout = padSizeChanged)
 
     val cursorWinSize = cursorView.windowCanvasSizePx
+    val cursorSizeChanged = cursorParams.width != cursorWinSize || cursorParams.height != cursorWinSize
     cursorParams.width = cursorWinSize
     cursorParams.height = cursorWinSize
-    updateCursorWindowPosition(engine.cursorX, engine.cursorY)
+    updateCursorWindowPosition(engine.cursorX, engine.cursorY, forceLayout = cursorSizeChanged)
 
     pillParams.width = collapsedPillView.pillWidthPx
     pillParams.height = collapsedPillView.pillHeightPx
@@ -669,26 +842,32 @@ class MouseOverlayManager(
     pillParams.y = (padCenterY - collapsedPillView.pillHeightPx * 0.5f)
       .toInt()
       .coerceIn((40 * density).toInt(), (screenHeightPx - collapsedPillView.pillHeightPx - 40).coerceAtLeast(40))
-    if (collapsedPillView.isAttachedToWindow) {
-      runCatching { activeWindowManager?.updateViewLayout(collapsedPillView, pillParams) }
+    if (isViewAttachedToCurrentWm(collapsedPillView)) {
+      updateViewLayoutSafe(collapsedPillView, pillParams)
     }
   }
 
-  private fun updatePadWindowCoords() {
+  private fun updatePadWindowCoords(forceLayout: Boolean = false) {
     val halfWin = padParams.width * 0.5f
-    padParams.x = (padCenterX - halfWin).toInt()
-    padParams.y = (padCenterY - halfWin).toInt()
-    if (padContainer.isAttachedToWindow) {
-      runCatching { activeWindowManager?.updateViewLayout(padContainer, padParams) }
+    val nextX = (padCenterX - halfWin).toInt()
+    val nextY = (padCenterY - halfWin).toInt()
+    if (!forceLayout && padParams.x == nextX && padParams.y == nextY) return
+    padParams.x = nextX
+    padParams.y = nextY
+    if (isViewAttachedToCurrentWm(padContainer)) {
+      updateViewLayoutSafe(padContainer, padParams)
     }
   }
 
-  private fun updateCursorWindowPosition(cx: Float, cy: Float) {
+  private fun updateCursorWindowPosition(cx: Float, cy: Float, forceLayout: Boolean = false) {
     val hotspot = cursorView.hotspotOffsetPx
-    cursorParams.x = (cx - hotspot).toInt()
-    cursorParams.y = (cy - hotspot).toInt()
-    if (cursorView.isAttachedToWindow) {
-      runCatching { activeWindowManager?.updateViewLayout(cursorView, cursorParams) }
+    val nextX = (cx - hotspot).toInt()
+    val nextY = (cy - hotspot).toInt()
+    if (!forceLayout && cursorParams.x == nextX && cursorParams.y == nextY) return
+    cursorParams.x = nextX
+    cursorParams.y = nextY
+    if (isViewAttachedToCurrentWm(cursorView)) {
+      updateViewLayoutSafe(cursorView, cursorParams)
     }
   }
 
@@ -732,23 +911,59 @@ class MouseOverlayManager(
       lastOverlayError = "WindowManager unavailable"
       return false
     }
-    return try {
-      if (!view.isAttachedToWindow) {
-        wm.addView(view, params)
+    val existingWm = viewWindowManagers[view]
+    if (isViewPresent(view)) {
+      if (existingWm != null && existingWm !== wm) {
+        detachViewSafe(view)
       } else {
-        wm.updateViewLayout(view, params)
+        viewWindowManagers[view] = wm
+        if (view.parent != null) {
+          updateViewLayoutSafe(view, params, wm)
+        }
+        return true
       }
+    }
+    return try {
+      pendingAttachViews += view
+      viewWindowManagers[view] = wm
+      wm.addView(view, params)
       true
     } catch (t: Throwable) {
+      pendingAttachViews.remove(view)
+      if (view.parent == null && !view.isAttachedToWindow) {
+        viewWindowManagers.remove(view)
+      }
       lastOverlayError = "${t::class.simpleName}: ${t.message}"
       false
     }
   }
 
+  private fun updateViewLayoutSafe(
+    view: View,
+    params: WindowManager.LayoutParams,
+    wmOverride: WindowManager? = null,
+  ) {
+    val wm = wmOverride ?: viewWindowManagers[view] ?: activeWindowManager ?: return
+    if (view.parent == null && !view.isAttachedToWindow) return
+    runCatching { wm.updateViewLayout(view, params) }
+  }
+
   private fun detachViewSafe(view: View) {
-    if (view.isAttachedToWindow) {
-      runCatching { activeWindowManager?.removeViewImmediate(view) }
+    pendingAttachViews.remove(view)
+    val wm = viewWindowManagers.remove(view) ?: activeWindowManager
+    if (view.isAttachedToWindow || view.parent != null) {
+      runCatching { wm?.removeViewImmediate(view) }
+        .onFailure {
+          runCatching { wm?.removeView(view) }
+        }
     }
+  }
+
+  private fun detachAllOverlays() {
+    detachViewSafe(cursorView)
+    detachViewSafe(padContainer)
+    detachViewSafe(collapsedPillView)
+    detachViewSafe(radialMenuView)
   }
 
   private fun createBaseOverlayParams(touchable: Boolean, windowType: Int): WindowManager.LayoutParams {

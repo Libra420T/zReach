@@ -67,6 +67,30 @@ class ZReachViewModel(
   private val _selectedTab = MutableStateFlow(SettingsTab.OVERVIEW)
   val selectedTab: StateFlow<SettingsTab> = _selectedTab.asStateFlow()
 
+  private val firstLaunchPromptShown: StateFlow<Boolean?> = repository.firstLaunchPermissionPromptShownFlow.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.Eagerly,
+    initialValue = null,
+  )
+
+  private val _forceShowPermissionPrompt = MutableStateFlow(false)
+
+  val shouldShowPermissionOnboarding: StateFlow<Boolean> = combine(
+    firstLaunchPromptShown,
+    permissionHealth,
+    _forceShowPermissionPrompt,
+  ) { shown, health, forced ->
+    when {
+      forced -> true
+      shown == false && !health.fullyOptimized -> true
+      else -> false
+    }
+  }.stateIn(
+    scope = viewModelScope,
+    started = SharingStarted.WhileSubscribed(5_000),
+    initialValue = false,
+  )
+
   val foldDiagnostics: StateFlow<FoldDiagnostics> = combine(
     config,
     foldMonitor.snapshot,
@@ -113,6 +137,23 @@ class ZReachViewModel(
   fun refreshPermissions() {
     _permissionHealth.value = PermissionHealthChecker.check(getApplication())
     foldMonitor.refresh()
+  }
+
+  fun openPermissionOnboarding() {
+    _forceShowPermissionPrompt.value = true
+  }
+
+  fun markPermissionPromptSeen() {
+    viewModelScope.launch {
+      repository.markFirstLaunchPermissionPromptShown()
+    }
+  }
+
+  fun dismissPermissionOnboarding() {
+    _forceShowPermissionPrompt.value = false
+    viewModelScope.launch {
+      repository.markFirstLaunchPermissionPromptShown()
+    }
   }
 
   fun updateFoldingFeatures(features: List<FoldingFeature>) {

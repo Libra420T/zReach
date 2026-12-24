@@ -22,6 +22,7 @@ class CursorView(context: Context) : View(context) {
   private var dragLockActive: Boolean = false
   private var scrollModeActive: Boolean = false
   private var idleDimmed: Boolean = false
+  private var delegateAlphaToWindow: Boolean = false
 
   private var rippleProgress: Float = 0f
   private var rippleAnimator: ValueAnimator? = null
@@ -49,6 +50,21 @@ class CursorView(context: Context) : View(context) {
     density = newDensity.coerceAtLeast(1f)
   }
 
+  fun setDelegateAlphaToWindow(delegate: Boolean) {
+    if (delegateAlphaToWindow != delegate) {
+      delegateAlphaToWindow = delegate
+      updateAlpha()
+    }
+  }
+
+  fun desiredOpacityAlpha(): Float {
+    return when {
+      idleDimmed && config.hideCursorWhenIdle -> 0f
+      idleDimmed -> (config.cursorOpacity * 0.35f).coerceIn(0.08f, 1f)
+      else -> config.cursorOpacity.coerceIn(0.20f, 1f)
+    }
+  }
+
   fun applyConfig(newConfig: ZReachConfig) {
     config = newConfig
     fillPaint.color = newConfig.cursorColorArgb.toInt()
@@ -60,18 +76,20 @@ class CursorView(context: Context) : View(context) {
   }
 
   fun setModes(dragLock: Boolean, scrollMode: Boolean, isIdle: Boolean) {
+    val changed = dragLockActive != dragLock || scrollModeActive != scrollMode || idleDimmed != isIdle
     dragLockActive = dragLock
     scrollModeActive = scrollMode
     idleDimmed = isIdle
     updateAlpha()
-    invalidate()
+    if (changed) {
+      invalidate()
+    }
   }
 
   private fun updateAlpha() {
-    alpha = when {
-      idleDimmed && config.hideCursorWhenIdle -> 0f
-      idleDimmed -> (config.cursorOpacity * 0.35f).coerceIn(0.08f, 1f)
-      else -> config.cursorOpacity.coerceIn(0.20f, 1f)
+    val targetAlpha = if (delegateAlphaToWindow) 1f else desiredOpacityAlpha()
+    if (alpha != targetAlpha) {
+      alpha = targetAlpha
     }
   }
 

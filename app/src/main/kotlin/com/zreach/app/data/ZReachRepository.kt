@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -37,6 +38,7 @@ private val Context.zReachDataStore: DataStore<Preferences> by preferencesDataSt
 class ZReachRepository(context: Context) {
   private val appContext = context.applicationContext
   private val configKey = stringPreferencesKey("zreach_config_json")
+  private val permissionOnboardingShownKey = booleanPreferencesKey("permission_onboarding_shown")
 
   val configFlow: Flow<ZReachConfig> = appContext.zReachDataStore.data
     .catch { error ->
@@ -50,6 +52,20 @@ class ZReachRepository(context: Context) {
         ZReachConfigSerializer.decode(raw).getOrElse { ZReachConfig() }
       }
     }
+
+  val firstLaunchPermissionPromptShownFlow: Flow<Boolean> = appContext.zReachDataStore.data
+    .catch { error ->
+      if (error is IOException) emit(emptyPreferences()) else throw error
+    }
+    .map { prefs ->
+      prefs[permissionOnboardingShownKey] ?: false
+    }
+
+  suspend fun markFirstLaunchPermissionPromptShown() {
+    appContext.zReachDataStore.edit { prefs ->
+      prefs[permissionOnboardingShownKey] = true
+    }
+  }
 
   suspend fun updateConfig(transform: (ZReachConfig) -> ZReachConfig) {
     appContext.zReachDataStore.edit { prefs ->

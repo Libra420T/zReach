@@ -133,17 +133,20 @@ class TouchpadGestureEngineTest {
   }
 
   @Test
-  fun rimScroll_draggingAlongOuterEdgeDispatchesScroll() {
+  fun rimScroll_draggingAlongOuterEdgeStartsMovesAndEndsContinuousScroll() {
     val engine = createEngine()
     val cfg = ZReachConfig(rimScrollEnabled = true, scrollSpeed = 1.5f)
-    // Pad diameter 164dp * 3 = 492px -> radius = 246px. Outer rim >= 0.80 * 246 = 197px from center (246, 246)
+    // Pad diameter 164dp * 3 = 492px -> radius = 246px. Outer rim >= 0.84 * 246 = 207px from center (246, 246)
     val rimX = 246f + 225f
     val rimY = 246f
     engine.onDown(rimX, rimY, 1600f, 1600f, 100L, cfg)
     val move1 = engine.onMove(rimX, rimY + 25f, 1600f, 1625f, 120L, cfg)
     val move2 = engine.onMove(rimX, rimY + 75f, 1600f, 1675f, 140L, cfg)
+    val up = engine.onUp(rimX, rimY + 75f, 160L, cfg)
 
-    assertTrue((move1 + move2).any { it is EngineEvent.DispatchScroll })
+    assertTrue(move1.any { it is EngineEvent.StartScroll })
+    assertTrue(move2.any { it is EngineEvent.MoveScroll })
+    assertTrue(up.any { it is EngineEvent.EndScroll })
   }
 
   @Test
@@ -170,13 +173,34 @@ class TouchpadGestureEngineTest {
 
     engine.onDown(240f, 240f, 1400f, 1600f, 100L, cfg)
     // Move past slop with mostly vertical motion and slight horizontal thumb wobble
-    engine.onMove(246f, 268f, 1406f, 1628f, 116L, cfg)
-    val scrollEvents = engine.onMove(252f, 320f, 1412f, 1680f, 132L, cfg)
-      .filterIsInstance<EngineEvent.DispatchScroll>()
+    val startEvents = engine.onMove(246f, 268f, 1406f, 1628f, 116L, cfg)
+      .filterIsInstance<EngineEvent.StartScroll>()
+    val moveEvents = engine.onMove(252f, 320f, 1412f, 1680f, 132L, cfg)
+      .filterIsInstance<EngineEvent.MoveScroll>()
+    val endEvents = engine.onUp(252f, 320f, 150L, cfg)
+      .filterIsInstance<EngineEvent.EndScroll>()
 
-    assertTrue(scrollEvents.isNotEmpty())
-    val first = scrollEvents.first()
-    assertEquals(0f, first.dx, 0.001f)
-    assertTrue(first.dy < 0f)
+    assertEquals(1, startEvents.size)
+    assertEquals(0f, startEvents.first().initialDx, 0.001f)
+    assertTrue(startEvents.first().initialDy < 0f)
+
+    assertTrue(moveEvents.isNotEmpty())
+    assertEquals(0f, moveEvents.first().dx, 0.001f)
+    assertTrue(moveEvents.first().dy < 0f)
+
+    assertEquals(1, endEvents.size)
+  }
+
+  @Test
+  fun toggleScrollModeOffMidScroll_emitsEndScrollCleanly() {
+    val engine = createEngine()
+    val cfg = ZReachConfig(scrollSpeed = 1.5f)
+    engine.toggleScrollMode()
+    engine.onDown(240f, 240f, 1400f, 1600f, 100L, cfg)
+    engine.onMove(240f, 280f, 1400f, 1640f, 120L, cfg)
+
+    val toggleOffEvents = engine.toggleScrollMode()
+    assertFalse(engine.scrollModeActive)
+    assertTrue(toggleOffEvents.any { it is EngineEvent.EndScroll })
   }
 }

@@ -97,6 +97,15 @@ fun InteractivePadSandboxCard(
             sandboxCursorX = ev.x
             sandboxCursorY = ev.y
           }
+          is EngineEvent.StartScroll -> {
+            lastFeedback = "Smooth Scrolling..."
+          }
+          is EngineEvent.MoveScroll -> {
+            lastFeedback = "Scrolling (${ev.dy.roundToInt()}px)"
+          }
+          is EngineEvent.EndScroll -> {
+            lastFeedback = "Slide inside the circle to steer the pointer"
+          }
           is EngineEvent.ExecuteAction -> {
             pulseKey++
             lastFeedback = "Triggered: ${ev.action.label}"
@@ -256,6 +265,12 @@ fun InteractivePadSandboxCard(
                           sandboxCursorX = ev.x
                           sandboxCursorY = ev.y
                         }
+                        is EngineEvent.StartScroll -> {
+                          lastFeedback = "Smooth Scrolling..."
+                        }
+                        is EngineEvent.MoveScroll -> {
+                          lastFeedback = "Rim/Mode Scrolling (${ev.dy.roundToInt()}px)"
+                        }
                         is EngineEvent.DispatchScroll -> {
                           lastFeedback = "Rim/Mode Scrolling (${ev.dy.roundToInt()}px)"
                         }
@@ -312,7 +327,7 @@ fun InteractivePadSandboxCard(
             if (config.rimScrollEnabled) {
               drawCircle(
                 color = padAccent.copy(alpha = 0.32f),
-                radius = r * 0.82f,
+                radius = r * 0.84f,
                 center = c,
                 style = Stroke(
                   width = 1.2.dp.toPx(),

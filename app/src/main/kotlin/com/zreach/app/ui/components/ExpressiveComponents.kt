@@ -24,18 +24,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,7 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zreach.app.model.ActionCategory
 import com.zreach.app.model.PadAction
+import com.zreach.app.model.PermissionHealth
 import com.zreach.app.ui.SettingsTab
+import com.zreach.app.ui.theme.StatusGood
 import kotlin.math.roundToInt
 
 @Composable
@@ -829,3 +841,229 @@ fun CustomColorPickerSheet(
     }
   }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PermissionOnboardingSheet(
+  permissionHealth: PermissionHealth,
+  onAllowAll: () -> Unit,
+  onRequestNotifications: () -> Unit,
+  onRequestBattery: () -> Unit,
+  onRequestOverlay: () -> Unit,
+  onRequestAccessibility: () -> Unit,
+  onOpenAppInfo: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val missingCount = listOf(
+    permissionHealth.notificationsGranted,
+    permissionHealth.ignoringBatteryOptimizations,
+    permissionHealth.overlayGranted,
+    permissionHealth.accessibilityEnabled,
+  ).count { !it }
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 22.dp)
+        .padding(bottom = 28.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Surface(
+          shape = CircleShape,
+          color = if (permissionHealth.fullyOptimized) {
+            StatusGood.copy(alpha = 0.18f)
+          } else {
+            MaterialTheme.colorScheme.primaryContainer
+          },
+          modifier = Modifier.size(46.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (permissionHealth.fullyOptimized) Icons.Rounded.CheckCircle else Icons.Rounded.Security,
+              contentDescription = null,
+              tint = if (permissionHealth.fullyOptimized) StatusGood else MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+          }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = if (permissionHealth.fullyOptimized) "All Permissions Ready" else "Allow zReach Permissions",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = if (permissionHealth.fullyOptimized) {
+              "Your Galaxy Z Fold thumb mouse is ready to float cleanly over all apps."
+            } else {
+              "Enable $missingCount permission${if (missingCount == 1) "" else "s"} so zReach works seamlessly when unfolded."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      PermissionSheetRow(
+        icon = Icons.Rounded.NotificationsActive,
+        title = "Status Notifications",
+        subtitle = "Quick pause/move shade controls & active posture status",
+        granted = permissionHealth.notificationsGranted,
+        actionText = "Allow",
+        onClick = onRequestNotifications,
+      )
+      PermissionSheetRow(
+        icon = Icons.Rounded.BatteryChargingFull,
+        title = "Unrestricted Battery",
+        subtitle = "Keeps the thumb mouse responsive without Samsung sleep",
+        granted = permissionHealth.ignoringBatteryOptimizations,
+        actionText = "Exempt",
+        onClick = onRequestBattery,
+      )
+      PermissionSheetRow(
+        icon = Icons.Rounded.Layers,
+        title = "Display Over Other Apps",
+        subtitle = "Enables fallback App Overlay across One UI Multi-Window",
+        granted = permissionHealth.overlayGranted,
+        actionText = "Allow",
+        onClick = onRequestOverlay,
+      )
+      PermissionSheetRow(
+        icon = Icons.Rounded.AccessibilityNew,
+        title = "Accessibility Service",
+        subtitle = "Required for floating cursor, thumb pad, clicks & scroll gestures",
+        granted = permissionHealth.accessibilityEnabled,
+        actionText = "Enable",
+        onClick = onRequestAccessibility,
+      )
+
+      if (!permissionHealth.accessibilityEnabled) {
+        Surface(
+          shape = RoundedCornerShape(20.dp),
+          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = "Installed directly from GitHub? If Samsung grays out Accessibility, open App Info -> ⋮ menu -> Allow restricted settings.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            OutlinedButton(
+              onClick = onOpenAppInfo,
+              shape = CircleShape,
+            ) {
+              Text("Open App Info")
+            }
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(4.dp))
+
+      if (permissionHealth.fullyOptimized) {
+        Button(
+          onClick = onDismiss,
+          shape = CircleShape,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = "Start Using zReach",
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(vertical = 4.dp),
+          )
+        }
+      } else {
+        Button(
+          onClick = onAllowAll,
+          shape = CircleShape,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = "Allow All Permissions ($missingCount remaining)",
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(vertical = 4.dp),
+          )
+        }
+        TextButton(
+          onClick = onDismiss,
+          shape = CircleShape,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text("Skip for Now")
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PermissionSheetRow(
+  icon: ImageVector,
+  title: String,
+  subtitle: String,
+  granted: Boolean,
+  actionText: String,
+  onClick: () -> Unit,
+) {
+  Surface(
+    shape = RoundedCornerShape(22.dp),
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Icon(
+        imageVector = if (granted) Icons.Rounded.CheckCircle else icon,
+        contentDescription = null,
+        tint = if (granted) StatusGood else MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(22.dp),
+      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      if (granted) {
+        StatusPillBadge(
+          text = "Granted",
+          containerColor = StatusGood.copy(alpha = 0.18f),
+          contentColor = StatusGood,
+        )
+      } else {
+        FilledTonalButton(
+          onClick = onClick,
+          shape = CircleShape,
+        ) {
+          Text(actionText)
+        }
+      }
+    }
+  }
+}
+

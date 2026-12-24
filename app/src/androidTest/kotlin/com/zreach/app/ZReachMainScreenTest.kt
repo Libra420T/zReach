@@ -29,6 +29,7 @@ class ZReachMainScreenTest {
           runtimeStatus = ServiceRuntimeStatus(),
           foldDiagnostics = FoldDiagnostics(),
           permissionHealth = PermissionHealth(),
+          shouldShowPermissionOnboarding = false,
           installedApps = emptyList(),
           selectedTab = selectedTab,
           onSelectTab = { selectedTab = it },
@@ -36,6 +37,9 @@ class ZReachMainScreenTest {
           onApplyPreset = {},
           onApplyPositionPreset = {},
           onServiceCommand = {},
+          onAllowAllPermissions = {},
+          onDismissPermissionOnboarding = {},
+          onOpenPermissionOnboarding = {},
           onOpenAccessibilitySettings = {},
           onOpenAppInfoSettings = {},
           onOpenOverlaySettings = {},
@@ -53,5 +57,48 @@ class ZReachMainScreenTest {
     composeTestRule.onNodeWithText("zReach").assertIsDisplayed()
     composeTestRule.onNodeWithText("Pad & Style").performClick()
     assertEquals(SettingsTab.PAD_STYLE, selectedTab)
+  }
+
+  @Test
+  fun permissionOnboardingSheet_displaysAllowAllButton() {
+    composeTestRule.setContent {
+      ZReachTheme(dynamicColor = false) {
+        ZReachMainScreen(
+          config = ZReachConfig(),
+          runtimeStatus = ServiceRuntimeStatus(),
+          foldDiagnostics = FoldDiagnostics(),
+          permissionHealth = PermissionHealth(
+            accessibilityEnabled = false,
+            overlayGranted = false,
+            notificationsGranted = false,
+            ignoringBatteryOptimizations = false,
+          ),
+          shouldShowPermissionOnboarding = true,
+          installedApps = emptyList(),
+          selectedTab = SettingsTab.OVERVIEW,
+          onSelectTab = {},
+          onUpdateConfig = {},
+          onApplyPreset = {},
+          onApplyPositionPreset = {},
+          onServiceCommand = {},
+          onAllowAllPermissions = {},
+          onDismissPermissionOnboarding = {},
+          onOpenPermissionOnboarding = {},
+          onOpenAccessibilitySettings = {},
+          onOpenAppInfoSettings = {},
+          onOpenOverlaySettings = {},
+          onRequestBatteryOptimization = {},
+          onRequestNotifications = {},
+          onLoadInstalledApps = {},
+          onToggleExcludedPackage = {},
+          onExportJson = { "{}" },
+          onImportJson = { Result.success(Unit) },
+          onResetDefaults = {},
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Allow zReach Permissions").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Allow All Permissions (4 remaining)").assertIsDisplayed()
   }
 }

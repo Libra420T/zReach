@@ -170,7 +170,7 @@ private fun ScrollAndHapticsCard(
   ) {
     PillSwitchRow(
       title = "Circular Rim Edge Scroll",
-      subtitle = "Slide along the outer dashed 20% ring to smoothly scroll at the cursor",
+      subtitle = "Slide along the outer dashed rim ring to smoothly scroll at the cursor",
       checked = config.rimScrollEnabled,
       onCheckedChange = { rim -> onUpdateConfig { it.copy(rimScrollEnabled = rim) } },
     )

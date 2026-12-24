@@ -67,6 +67,8 @@ class ZReachAccessibilityService : AccessibilityService() {
     gestureDispatcher = GestureDispatcher(
       service = this,
       shouldPassThroughAt = { x, y -> overlayManager.isPointOverActivePad(x, y) },
+      safeGestureAnchorFor = { x, y -> overlayManager.safeGestureAnchorFor(x, y) },
+      isPadActivelyTouching = { overlayManager.isPadActivelyTouching() },
       onTemporaryTouchPassThrough = { passThrough ->
         overlayManager.setTemporaryTouchPassThrough(passThrough)
       },

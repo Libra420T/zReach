@@ -90,6 +90,7 @@ fun FoldSystemTab(
   onOpenOverlaySettings: () -> Unit,
   onRequestBatteryOptimization: () -> Unit,
   onRequestNotifications: () -> Unit,
+  onOpenPermissionOnboarding: () -> Unit,
   onLoadInstalledApps: () -> Unit,
   onToggleExcludedPackage: (String) -> Unit,
   onExportJson: () -> String,
@@ -123,6 +124,7 @@ fun FoldSystemTab(
               onOpenOverlaySettings = onOpenOverlaySettings,
               onRequestBatteryOptimization = onRequestBatteryOptimization,
               onRequestNotifications = onRequestNotifications,
+              onOpenPermissionOnboarding = onOpenPermissionOnboarding,
             )
             OverlayEngineCard(
               config = config,
@@ -159,6 +161,7 @@ fun FoldSystemTab(
           onOpenOverlaySettings = onOpenOverlaySettings,
           onRequestBatteryOptimization = onRequestBatteryOptimization,
           onRequestNotifications = onRequestNotifications,
+          onOpenPermissionOnboarding = onOpenPermissionOnboarding,
         )
         OverlayEngineCard(
           config = config,
@@ -262,6 +265,7 @@ private fun PermissionsCard(
   onOpenOverlaySettings: () -> Unit,
   onRequestBatteryOptimization: () -> Unit,
   onRequestNotifications: () -> Unit,
+  onOpenPermissionOnboarding: () -> Unit,
 ) {
   var showRestrictedGuide by remember { mutableStateOf(!permissionHealth.accessibilityEnabled) }
 
@@ -277,6 +281,17 @@ private fun PermissionsCard(
       )
     },
   ) {
+    if (!permissionHealth.fullyOptimized) {
+      Button(
+        onClick = onOpenPermissionOnboarding,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text("  Allow All Missing Permissions", fontWeight = FontWeight.SemiBold)
+      }
+    }
+
     PermissionItemRow(
       icon = Icons.Rounded.AccessibilityNew,
       title = "Accessibility Service",

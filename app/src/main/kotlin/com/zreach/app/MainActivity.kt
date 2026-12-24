@@ -6,9 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,15 +26,38 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import com.zreach.app.data.PermissionHealthChecker
 import com.zreach.app.ui.ZReachViewModel
 import com.zreach.app.ui.ZReachViewModelFactory
 import com.zreach.app.ui.screens.ZReachMainScreen
 import com.zreach.app.ui.theme.ZReachTheme
 import kotlinx.coroutines.launch
 
+private enum class PermissionPromptStep {
+  NOTIFICATIONS,
+  BATTERY,
+  OVERLAY,
+  ACCESSIBILITY,
+}
+
 class MainActivity : ComponentActivity() {
   private val viewModel: ZReachViewModel by viewModels {
     ZReachViewModelFactory(application)
+  }
+
+  private var guidedPermissionFlowActive = false
+  private val promptedPermissionSteps = mutableSetOf<PermissionPromptStep>()
+  private var lastGuidedDispatchMs = 0L
+
+  private val notificationPermissionLauncher = registerForActivityResult(
+    contract = ActivityResultContracts.RequestPermission(),
+  ) {
+    viewModel.refreshPermissions()
+    if (guidedPermissionFlowActive) {
+      window.decorView.post {
+        advanceGuidedPermissions(forceImmediate = true)
+      }
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,17 +72,15 @@ class MainActivity : ComponentActivity() {
       val runtimeStatus by viewModel.runtimeStatus.collectAsStateWithLifecycle()
       val foldDiagnostics by viewModel.foldDiagnostics.collectAsStateWithLifecycle()
       val permissionHealth by viewModel.permissionHealth.collectAsStateWithLifecycle()
+      val shouldShowPermissionOnboarding by viewModel.shouldShowPermissionOnboarding.collectAsStateWithLifecycle()
       val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
       val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
 
-      val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-      ) {
-        viewModel.refreshPermissions()
-      }
-
       LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshPermissions()
+        if (guidedPermissionFlowActive) {
+          advanceGuidedPermissions()
+        }
       }
 
       LaunchedEffect(Unit) {
@@ -79,6 +100,7 @@ class MainActivity : ComponentActivity() {
             runtimeStatus = runtimeStatus,
             foldDiagnostics = foldDiagnostics,
             permissionHealth = permissionHealth,
+            shouldShowPermissionOnboarding = shouldShowPermissionOnboarding,
             installedApps = installedApps,
             selectedTab = selectedTab,
             onSelectTab = viewModel::selectTab,
@@ -86,17 +108,19 @@ class MainActivity : ComponentActivity() {
             onApplyPreset = viewModel::applyPreset,
             onApplyPositionPreset = viewModel::applyPositionPreset,
             onServiceCommand = viewModel::sendServiceCommand,
+            onAllowAllPermissions = ::startGuidedAllPermissions,
+            onDismissPermissionOnboarding = {
+              guidedPermissionFlowActive = false
+              viewModel.dismissPermissionOnboarding()
+            },
+            onOpenPermissionOnboarding = {
+              viewModel.openPermissionOnboarding()
+            },
             onOpenAccessibilitySettings = ::openAccessibilitySettings,
             onOpenAppInfoSettings = ::openAppInfoSettings,
             onOpenOverlaySettings = ::openOverlaySettings,
             onRequestBatteryOptimization = ::requestIgnoreBatteryOptimizations,
-            onRequestNotifications = {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-              } else {
-                openAppInfoSettings()
-              }
-            },
+            onRequestNotifications = ::requestNotificationPermission,
             onLoadInstalledApps = viewModel::loadInstalledAppsIfNeeded,
             onToggleExcludedPackage = viewModel::toggleExcludedPackage,
             onExportJson = viewModel::exportConfigJson,
@@ -105,6 +129,66 @@ class MainActivity : ComponentActivity() {
           )
         }
       }
+    }
+  }
+
+  private fun startGuidedAllPermissions() {
+    viewModel.markPermissionPromptSeen()
+    guidedPermissionFlowActive = true
+    promptedPermissionSteps.clear()
+    advanceGuidedPermissions(forceImmediate = true)
+  }
+
+  private fun advanceGuidedPermissions(forceImmediate: Boolean = false) {
+    if (!guidedPermissionFlowActive) return
+    val now = SystemClock.elapsedRealtime()
+    if (!forceImmediate && (now - lastGuidedDispatchMs) < 350L) return
+
+    val health = PermissionHealthChecker.check(this)
+    if (health.fullyOptimized) {
+      guidedPermissionFlowActive = false
+      viewModel.refreshPermissions()
+      return
+    }
+
+    val nextStep = when {
+      !health.notificationsGranted &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        PermissionPromptStep.NOTIFICATIONS !in promptedPermissionSteps -> PermissionPromptStep.NOTIFICATIONS
+
+      !health.ignoringBatteryOptimizations &&
+        PermissionPromptStep.BATTERY !in promptedPermissionSteps -> PermissionPromptStep.BATTERY
+
+      !health.overlayGranted &&
+        PermissionPromptStep.OVERLAY !in promptedPermissionSteps -> PermissionPromptStep.OVERLAY
+
+      !health.accessibilityEnabled &&
+        PermissionPromptStep.ACCESSIBILITY !in promptedPermissionSteps -> PermissionPromptStep.ACCESSIBILITY
+
+      else -> null
+    }
+
+    if (nextStep == null) {
+      guidedPermissionFlowActive = false
+      return
+    }
+
+    promptedPermissionSteps += nextStep
+    lastGuidedDispatchMs = now
+
+    when (nextStep) {
+      PermissionPromptStep.NOTIFICATIONS -> requestNotificationPermission()
+      PermissionPromptStep.BATTERY -> requestIgnoreBatteryOptimizations()
+      PermissionPromptStep.OVERLAY -> openOverlaySettings()
+      PermissionPromptStep.ACCESSIBILITY -> openAccessibilitySettings()
+    }
+  }
+
+  private fun requestNotificationPermission() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+      openAppInfoSettings()
     }
   }
 

@@ -51,6 +51,7 @@ import com.zreach.app.model.ZReachConfig
 import com.zreach.app.model.ZReachPreset
 import com.zreach.app.ui.InstalledAppEntry
 import com.zreach.app.ui.SettingsTab
+import com.zreach.app.ui.components.PermissionOnboardingSheet
 import com.zreach.app.ui.components.PillSegmentedTabBar
 import com.zreach.app.ui.components.StatusPillBadge
 import com.zreach.app.ui.tabs.FoldSystemTab
@@ -66,6 +67,7 @@ fun ZReachMainScreen(
   runtimeStatus: ServiceRuntimeStatus,
   foldDiagnostics: FoldDiagnostics,
   permissionHealth: PermissionHealth,
+  shouldShowPermissionOnboarding: Boolean,
   installedApps: List<InstalledAppEntry>,
   selectedTab: SettingsTab,
   onSelectTab: (SettingsTab) -> Unit,
@@ -73,6 +75,9 @@ fun ZReachMainScreen(
   onApplyPreset: (ZReachPreset) -> Unit,
   onApplyPositionPreset: (PadPositionPreset) -> Unit,
   onServiceCommand: (ServiceCommand) -> Unit,
+  onAllowAllPermissions: () -> Unit,
+  onDismissPermissionOnboarding: () -> Unit,
+  onOpenPermissionOnboarding: () -> Unit,
   onOpenAccessibilitySettings: () -> Unit,
   onOpenAppInfoSettings: () -> Unit,
   onOpenOverlaySettings: () -> Unit,
@@ -185,6 +190,7 @@ fun ZReachMainScreen(
             onOpenOverlaySettings = onOpenOverlaySettings,
             onRequestBatteryOptimization = onRequestBatteryOptimization,
             onRequestNotifications = onRequestNotifications,
+            onOpenPermissionOnboarding = onOpenPermissionOnboarding,
             onLoadInstalledApps = onLoadInstalledApps,
             onToggleExcludedPackage = onToggleExcludedPackage,
             onExportJson = onExportJson,
@@ -194,6 +200,19 @@ fun ZReachMainScreen(
         }
       }
     }
+  }
+
+  if (shouldShowPermissionOnboarding) {
+    PermissionOnboardingSheet(
+      permissionHealth = permissionHealth,
+      onAllowAll = onAllowAllPermissions,
+      onRequestNotifications = onRequestNotifications,
+      onRequestBattery = onRequestBatteryOptimization,
+      onRequestOverlay = onOpenOverlaySettings,
+      onRequestAccessibility = onOpenAccessibilitySettings,
+      onOpenAppInfo = onOpenAppInfoSettings,
+      onDismiss = onDismissPermissionOnboarding,
+    )
   }
 }
 

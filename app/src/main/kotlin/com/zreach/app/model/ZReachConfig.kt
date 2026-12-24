@@ -90,9 +90,9 @@ enum class AppThemeMode(val label: String) {
 
 @Serializable
 enum class OverlayWindowMode(val label: String, val description: String) {
-  AUTO("Auto (Smart)", "Tries Accessibility Overlay and falls back to App Overlay if needed"),
-  APP_OVERLAY("App Overlay", "Uses Display Over Other Apps (reliable on Samsung One UI)"),
-  ACCESSIBILITY_OVERLAY("Accessibility Layer", "Uses AccessibilityService overlay layer"),
+  AUTO("Auto (Smart)", "Uses Accessibility Layer first and falls back to App Overlay if needed"),
+  APP_OVERLAY("App Overlay", "Uses Display Over Other Apps (multi-window & DeX compatibility)"),
+  ACCESSIBILITY_OVERLAY("Accessibility Layer", "Renders natively in AccessibilityService overlay layer (recommended)"),
 }
 
 enum class ActionCategory(val label: String) {
