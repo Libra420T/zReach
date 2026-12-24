@@ -1,0 +1,444 @@
+package com.zreach.app.ui.tabs
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.DevicesFold
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.zreach.app.data.ServiceCommand
+import com.zreach.app.model.ActivationMode
+import com.zreach.app.model.FoldDiagnostics
+import com.zreach.app.model.FoldPosture
+import com.zreach.app.model.PermissionHealth
+import com.zreach.app.model.ServiceRuntimeStatus
+import com.zreach.app.model.ZReachConfig
+import com.zreach.app.model.ZReachPreset
+import com.zreach.app.model.ZReachPresets
+import com.zreach.app.ui.components.ExpressiveSettingCard
+import com.zreach.app.ui.components.InteractivePadSandboxCard
+import com.zreach.app.ui.components.PillChoiceGroup
+import com.zreach.app.ui.components.StatusPillBadge
+import com.zreach.app.ui.theme.StatusAlert
+import com.zreach.app.ui.theme.StatusGood
+import com.zreach.app.ui.theme.StatusWarn
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OverviewTab(
+  config: ZReachConfig,
+  runtimeStatus: ServiceRuntimeStatus,
+  foldDiagnostics: FoldDiagnostics,
+  permissionHealth: PermissionHealth,
+  onOpenAccessibilitySettings: () -> Unit,
+  onOpenPermissionsTab: () -> Unit,
+  onSelectActivationMode: (ActivationMode) -> Unit,
+  onApplyPreset: (ZReachPreset) -> Unit,
+  onServiceCommand: (ServiceCommand) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val isWide = maxWidth >= 660.dp
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      // Setup prompt banner when Accessibility Service isn't enabled yet
+      AnimatedVisibility(visible = !permissionHealth.accessibilityEnabled) {
+        Surface(
+          shape = RoundedCornerShape(28.dp),
+          color = MaterialTheme.colorScheme.errorContainer,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Accessibility Service Required",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                  text = "zReach uses Android Accessibility to render the floating thumb pad over all apps and inject clicks, drags, and scrolls.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+              }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Button(
+                onClick = onOpenAccessibilitySettings,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.error,
+                  contentColor = MaterialTheme.colorScheme.onError,
+                ),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.AccessibilityNew,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(
+                  text = "  Enable zReach",
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+              FilledTonalButton(
+                onClick = onOpenPermissionsTab,
+                shape = CircleShape,
+              ) {
+                Text("Permission Guide")
+              }
+            }
+          }
+        }
+      }
+
+      if (isWide) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+          verticalAlignment = Alignment.Top,
+        ) {
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            FoldTelemetryCard(
+              config = config,
+              runtimeStatus = runtimeStatus,
+              foldDiagnostics = foldDiagnostics,
+              onSelectActivationMode = onSelectActivationMode,
+              onServiceCommand = onServiceCommand,
+            )
+            PresetsCard(onApplyPreset = onApplyPreset)
+          }
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            InteractivePadSandboxCard(config = config)
+          }
+        }
+      } else {
+        FoldTelemetryCard(
+          config = config,
+          runtimeStatus = runtimeStatus,
+          foldDiagnostics = foldDiagnostics,
+          onSelectActivationMode = onSelectActivationMode,
+          onServiceCommand = onServiceCommand,
+        )
+        InteractivePadSandboxCard(config = config)
+        PresetsCard(onApplyPreset = onApplyPreset)
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FoldTelemetryCard(
+  config: ZReachConfig,
+  runtimeStatus: ServiceRuntimeStatus,
+  foldDiagnostics: FoldDiagnostics,
+  onSelectActivationMode: (ActivationMode) -> Unit,
+  onServiceCommand: (ServiceCommand) -> Unit,
+) {
+  val snap = foldDiagnostics.snapshot
+  val posture = foldDiagnostics.posture
+
+  ExpressiveSettingCard(
+    title = "Fold Posture & Trigger Rule",
+    subtitle = foldDiagnostics.reason,
+    icon = Icons.Rounded.DevicesFold,
+    trailingBadge = {
+      val (bg, fg) = when {
+        !runtimeStatus.serviceConnected -> StatusWarn.copy(alpha = 0.2f) to StatusWarn
+        foldDiagnostics.overlayShouldShow -> StatusGood.copy(alpha = 0.2f) to StatusGood
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+      }
+      StatusPillBadge(
+        text = if (foldDiagnostics.overlayShouldShow && runtimeStatus.serviceConnected) "Pad Live" else posture.badgeText,
+        containerColor = bg,
+        contentColor = fg,
+      )
+    },
+  ) {
+    // Visual Foldable Posture Diagram + Live Metrics
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = MaterialTheme.colorScheme.surfaceContainer,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier.padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        FoldDiagramGraphic(
+          posture = posture,
+          accent = Color(config.padAccentColorArgb),
+          modifier = Modifier.size(width = 76.dp, height = 58.dp),
+        )
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = posture.label,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+          )
+          Text(
+            text = "${snap.widthDp.roundToInt()} × ${snap.heightDp.roundToInt()} dp  •  Ratio ${"%.2f".format(snap.aspectRatio)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          val hingeText = snap.hingeAngleDegrees?.let { "Hinge ${it.roundToInt()}°" } ?: "Geometry auto-detect"
+          Text(
+            text = "$hingeText • Threshold ≥ ${config.minUnfoldedWidthDp} dp",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
+      }
+    }
+
+    Text(
+      text = "Activation Mode",
+      style = MaterialTheme.typography.labelLarge,
+      color = MaterialTheme.colorScheme.primary,
+      fontWeight = FontWeight.SemiBold,
+    )
+    PillChoiceGroup(
+      options = ActivationMode.entries,
+      selected = config.activationMode,
+      labelProvider = { it.label },
+      onSelect = onSelectActivationMode,
+    )
+
+    if (runtimeStatus.serviceConnected) {
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        FilledTonalButton(
+          onClick = { onServiceCommand(ServiceCommand.ToggleManualPause) },
+          shape = CircleShape,
+        ) {
+          Icon(
+            imageVector = if (runtimeStatus.manualPaused) Icons.Rounded.PlayCircle else Icons.Rounded.PauseCircle,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(if (runtimeStatus.manualPaused) "  Resume" else "  Pause")
+        }
+        FilledTonalButton(
+          onClick = { onServiceCommand(ServiceCommand.EnterRepositionMode) },
+          shape = CircleShape,
+        ) {
+          Icon(Icons.Rounded.OpenWith, contentDescription = null, modifier = Modifier.size(18.dp))
+          Text("  Move Pad")
+        }
+        FilledTonalButton(
+          onClick = { onServiceCommand(ServiceCommand.ToggleMinimizedPill) },
+          shape = CircleShape,
+        ) {
+          Icon(Icons.Rounded.VerticalAlignBottom, contentDescription = null, modifier = Modifier.size(18.dp))
+          Text(if (runtimeStatus.minimizedToPill) "  Expand" else "  Pill Mode")
+        }
+        FilledTonalButton(
+          onClick = { onServiceCommand(ServiceCommand.CenterCursor) },
+          shape = CircleShape,
+        ) {
+          Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(18.dp))
+          Text("  Center Cursor")
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun FoldDiagramGraphic(
+  posture: FoldPosture,
+  accent: Color,
+  modifier: Modifier = Modifier,
+) {
+  val frameColor = MaterialTheme.colorScheme.onSurfaceVariant
+  val fillColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    when (posture) {
+      FoldPosture.FOLDED_COVER -> {
+        val cw = w * 0.42f
+        val left = (w - cw) * 0.5f
+        drawRoundRect(
+          color = fillColor,
+          topLeft = Offset(left, 4f),
+          size = Size(cw, h - 8f),
+          cornerRadius = CornerRadius(12f, 12f),
+        )
+        drawRoundRect(
+          color = frameColor,
+          topLeft = Offset(left, 4f),
+          size = Size(cw, h - 8f),
+          cornerRadius = CornerRadius(12f, 12f),
+          style = Stroke(width = 3f),
+        )
+      }
+
+      FoldPosture.HALF_OPEN_TABLETOP -> {
+        // Horizontal hinge
+        drawRoundRect(
+          color = fillColor,
+          topLeft = Offset(8f, 4f),
+          size = Size(w - 16f, h - 8f),
+          cornerRadius = CornerRadius(14f, 14f),
+        )
+        drawRoundRect(
+          color = frameColor,
+          topLeft = Offset(8f, 4f),
+          size = Size(w - 16f, h - 8f),
+          cornerRadius = CornerRadius(14f, 14f),
+          style = Stroke(width = 3f),
+        )
+        drawLine(accent, Offset(8f, h * 0.5f), Offset(w - 8f, h * 0.5f), strokeWidth = 3.5f)
+        drawCircle(accent, radius = 8f, center = Offset(w * 0.72f, h * 0.74f))
+      }
+
+      else -> {
+        // Unfolded / Book wide inner panel with thumb pad circle
+        drawRoundRect(
+          color = fillColor,
+          topLeft = Offset(4f, 4f),
+          size = Size(w - 8f, h - 8f),
+          cornerRadius = CornerRadius(14f, 14f),
+        )
+        drawRoundRect(
+          color = frameColor,
+          topLeft = Offset(4f, 4f),
+          size = Size(w - 8f, h - 8f),
+          cornerRadius = CornerRadius(14f, 14f),
+          style = Stroke(width = 3f),
+        )
+        drawLine(
+          color = frameColor.copy(alpha = 0.45f),
+          start = Offset(w * 0.5f, 6f),
+          end = Offset(w * 0.5f, h - 6f),
+          strokeWidth = 2f,
+        )
+        drawCircle(accent, radius = 9f, center = Offset(w * 0.75f, h * 0.68f))
+      }
+    }
+  }
+}
+
+@Composable
+private fun PresetsCard(onApplyPreset: (ZReachPreset) -> Unit) {
+  ExpressiveSettingCard(
+    title = "Quick Fold Profiles",
+    subtitle = "One-tap layouts tuned for different hands and postures",
+    icon = Icons.Rounded.AutoAwesome,
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      ZReachPresets.all.forEach { preset ->
+        Surface(
+          shape = RoundedCornerShape(22.dp),
+          color = MaterialTheme.colorScheme.surfaceContainer,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+          modifier = Modifier
+            .width(168.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable { onApplyPreset(preset) },
+        ) {
+          Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = preset.name,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = preset.subtitle,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              minLines = 2,
+              maxLines = 2,
+            )
+          }
+        }
+      }
+    }
+  }
+}

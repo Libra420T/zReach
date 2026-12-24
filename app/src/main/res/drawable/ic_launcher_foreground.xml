@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer round thumb pad glow ring -->
+    <path
+        android:fillColor="#1E344D"
+        android:pathData="M54,54m-27,0a27,27 0,1 1,54 0a27,27 0,1 1,-54 0"
+        android:strokeColor="#56C2FF"
+        android:strokeWidth="3.2" />
+    <!-- Subtle inner ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-13.5,0a13.5,13.5 0,1 1,27 0a13.5,13.5 0,1 1,-27 0"
+        android:strokeColor="#5CE8B2"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="1.5" />
+    <!-- Crisp pointer cursor -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,41L48,66L54.4,60.1L58.7,68.8L63.1,66.6L58.8,57.9L67.6,56.9Z"
+        android:strokeColor="#0E1724"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.4" />
+</vector>

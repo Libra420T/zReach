@@ -1,0 +1,169 @@
+package com.zreach.app.service
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import com.zreach.app.model.CursorStyle
+import com.zreach.app.model.ZReachConfig
+
+/**
+ * Hardware-accelerated floating pointer view with ripple click pulse, drag-lock halo,
+ * and 4 selectable cursor geometries.
+ */
+class CursorView(context: Context) : View(context) {
+  private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+
+  private var config: ZReachConfig = ZReachConfig()
+  private var dragLockActive: Boolean = false
+  private var scrollModeActive: Boolean = false
+  private var idleDimmed: Boolean = false
+
+  private var rippleProgress: Float = 0f
+  private var rippleAnimator: ValueAnimator? = null
+
+  private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.FILL
+  }
+  private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeJoin = Paint.Join.ROUND
+    strokeCap = Paint.Cap.ROUND
+  }
+  private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+  }
+  private val arrowPath = Path()
+
+  val hotspotOffsetPx: Float
+    get() = windowCanvasSizePx * 0.5f
+
+  val windowCanvasSizePx: Int
+    get() = ((config.cursorSizeDp * 2.4f) * density).toInt().coerceAtLeast(96)
+
+  fun applyConfig(newConfig: ZReachConfig) {
+    config = newConfig
+    invalidate()
+  }
+
+  fun setModes(dragLock: Boolean, scrollMode: Boolean, isIdle: Boolean) {
+    dragLockActive = dragLock
+    scrollModeActive = scrollMode
+    idleDimmed = isIdle
+    alpha = when {
+      isIdle && config.hideCursorWhenIdle -> 0f
+      isIdle -> (config.cursorOpacity * 0.35f).coerceIn(0.08f, 1f)
+      else -> config.cursorOpacity
+    }
+    invalidate()
+  }
+
+  fun triggerPulse() {
+    rippleAnimator?.cancel()
+    rippleProgress = 0.01f
+    rippleAnimator = ValueAnimator.ofFloat(0.01f, 1f).apply {
+      duration = 280L
+      interpolator = DecelerateInterpolator()
+      addUpdateListener { anim ->
+        rippleProgress = anim.animatedValue as Float
+        invalidate()
+      }
+      start()
+    }
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    super.onDraw(canvas)
+    val cx = width * 0.5f
+    val cy = height * 0.5f
+    val sizePx = config.cursorSizeDp * density
+
+    val accent = config.cursorColorArgb.toInt()
+    val outline = config.cursorOutlineColorArgb.toInt()
+
+    // Click ripple pulse
+    if (rippleProgress > 0f && rippleProgress < 1f) {
+      val radius = sizePx * (0.35f + rippleProgress * 0.85f)
+      haloPaint.color = accent
+      haloPaint.alpha = ((1f - rippleProgress) * 210).toInt().coerceIn(0, 255)
+      haloPaint.strokeWidth = 2.4f * density
+      canvas.drawCircle(cx, cy, radius, haloPaint)
+    }
+
+    // Drag-lock or Scroll active indicator halo
+    if (dragLockActive || scrollModeActive) {
+      haloPaint.color = if (dragLockActive) Color.parseColor("#FF7A8A") else Color.parseColor("#5CE8B2")
+      haloPaint.alpha = 220
+      haloPaint.strokeWidth = 2.6f * density
+      canvas.drawCircle(cx, cy, sizePx * 0.58f, haloPaint)
+    }
+
+    fillPaint.color = accent
+    outlinePaint.color = outline
+    outlinePaint.strokeWidth = (sizePx * 0.085f).coerceIn(1.8f * density, 3.5f * density)
+
+    when (config.cursorStyle) {
+      CursorStyle.POINTER_ARROW -> {
+        // Hotspot sits at (cx, cy) — tip of the modern rounded arrow
+        val h = sizePx * 0.92f
+        val w = sizePx * 0.66f
+        arrowPath.reset()
+        arrowPath.moveTo(cx, cy)
+        arrowPath.lineTo(cx, cy + h)
+        arrowPath.lineTo(cx + w * 0.36f, cy + h * 0.74f)
+        arrowPath.lineTo(cx + w * 0.62f, cy + h * 1.06f)
+        arrowPath.lineTo(cx + w * 0.80f, cy + h * 0.96f)
+        arrowPath.lineTo(cx + w * 0.54f, cy + h * 0.65f)
+        arrowPath.lineTo(cx + w, cy + h * 0.62f)
+        arrowPath.close()
+
+        canvas.drawPath(arrowPath, fillPaint)
+        canvas.drawPath(arrowPath, outlinePaint)
+      }
+
+      CursorStyle.PRECISION_RING -> {
+        val r = sizePx * 0.40f
+        haloPaint.color = outline
+        haloPaint.alpha = 230
+        haloPaint.strokeWidth = outlinePaint.strokeWidth + 2f * density
+        canvas.drawCircle(cx, cy, r, haloPaint)
+
+        haloPaint.color = accent
+        haloPaint.alpha = 255
+        haloPaint.strokeWidth = 2.4f * density
+        canvas.drawCircle(cx, cy, r, haloPaint)
+
+        canvas.drawCircle(cx, cy, sizePx * 0.12f, fillPaint)
+      }
+
+      CursorStyle.CROSSHAIR -> {
+        val r = sizePx * 0.44f
+        val gap = sizePx * 0.14f
+        outlinePaint.strokeWidth = 3.6f * density
+        canvas.drawLine(cx - r, cy, cx - gap, cy, outlinePaint)
+        canvas.drawLine(cx + gap, cy, cx + r, cy, outlinePaint)
+        canvas.drawLine(cx, cy - r, cx, cy - gap, outlinePaint)
+        canvas.drawLine(cx, cy + gap, cx, cy + r, outlinePaint)
+
+        haloPaint.color = accent
+        haloPaint.alpha = 255
+        haloPaint.strokeWidth = 2.0f * density
+        canvas.drawLine(cx - r, cy, cx - gap, cy, haloPaint)
+        canvas.drawLine(cx + gap, cy, cx + r, cy, haloPaint)
+        canvas.drawLine(cx, cy - r, cx, cy - gap, haloPaint)
+        canvas.drawLine(cx, cy + gap, cx, cy + r, haloPaint)
+        canvas.drawCircle(cx, cy, 2.2f * density, fillPaint)
+      }
+
+      CursorStyle.MINIMAL_DOT -> {
+        val r = sizePx * 0.25f
+        canvas.drawCircle(cx, cy, r, fillPaint)
+        canvas.drawCircle(cx, cy, r, outlinePaint)
+      }
+    }
+  }
+}

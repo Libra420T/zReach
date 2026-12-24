@@ -1,0 +1,579 @@
+package com.zreach.app.service
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import com.zreach.app.data.ZReachRuntimeBus
+import com.zreach.app.engine.EngineEvent
+import com.zreach.app.engine.HapticKind
+import com.zreach.app.engine.TouchpadGestureEngine
+import com.zreach.app.model.EdgeSide
+import com.zreach.app.model.KeyboardBehavior
+import com.zreach.app.model.PadAction
+import com.zreach.app.model.PadPositionPreset
+import com.zreach.app.model.ZReachConfig
+import kotlin.math.hypot
+
+/**
+ * Coordinates the floating CursorView, circular ThumbPadContainerView, CollapsedEdgePillView,
+ * and RadialMenuView over WindowManager using TYPE_ACCESSIBILITY_OVERLAY.
+ */
+class MouseOverlayManager(
+  private val context: Context,
+  private val gestureDispatcher: GestureDispatcher,
+  private val onPersistPosition: (xPct: Float, yPct: Float, isLandscape: Boolean, pillSide: EdgeSide) -> Unit,
+  private val onOpenAppSettings: () -> Unit,
+) {
+  private val windowManager = context.getSystemService(WindowManager::class.java)
+  private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+  private val handler = Handler(Looper.getMainLooper())
+  private val engine = TouchpadGestureEngine()
+
+  private var config = ZReachConfig()
+  private var screenWidthPx = 1800
+  private var screenHeightPx = 2000
+  private var isLandscape = false
+  private var keyboardHeightPx = 0
+
+  private var visible = false
+  private var minimized = false
+  private var keyboardAutoMinimized = false
+  private var isTouching = false
+  private var radialMenuVisible = false
+
+  private var padCenterX = 0f
+  private var padCenterY = 0f
+
+  private val cursorView = CursorView(context)
+  private val padContainer: ThumbPadContainerView = ThumbPadContainerView(
+    context = context,
+    onTouchPadEvent = ::onPadTouchEvent,
+    onOrbitAction = ::onOrbitButtonClicked,
+  )
+  private val collapsedPillView: CollapsedEdgePillView = CollapsedEdgePillView(context) {
+    setMinimized(false)
+  }
+  private val radialMenuView: RadialMenuView = RadialMenuView(
+    context = context,
+    onSelectAction = { action ->
+      dismissRadialMenu()
+      executeOverlayAction(action, engine.cursorX, engine.cursorY)
+    },
+    onDismiss = { dismissRadialMenu() },
+  )
+
+  private val cursorParams = createBaseOverlayParams(touchable = false)
+  private val padParams = createBaseOverlayParams(touchable = true)
+  private val pillParams = createBaseOverlayParams(touchable = true)
+  private val radialParams = createBaseOverlayParams(touchable = true).apply {
+    width = WindowManager.LayoutParams.MATCH_PARENT
+    height = WindowManager.LayoutParams.MATCH_PARENT
+  }
+
+  private val vibrator: Vibrator? by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+      @Suppress("DEPRECATION")
+      context.getSystemService(Vibrator::class.java)
+    }
+  }
+
+  private val activeTickRunnable = object : Runnable {
+    override fun run() {
+      if (!visible || minimized) return
+      val now = SystemClock.uptimeMillis()
+      handleEngineEvents(engine.onTick(now, config))
+      if (isTouching) {
+        handler.postDelayed(this, 16L)
+      }
+    }
+  }
+
+  private val pendingTapCheckRunnable = Runnable {
+    if (!visible || minimized) return@Runnable
+    handleEngineEvents(engine.onTick(SystemClock.uptimeMillis(), config))
+  }
+
+  private val idleTimeoutRunnable = Runnable {
+    if (!visible || minimized) return@Runnable
+    handleEngineEvents(engine.onTick(SystemClock.uptimeMillis(), config))
+  }
+
+  fun updateScreenGeometry(widthPx: Int, heightPx: Int, landscape: Boolean) {
+    val changed = widthPx != screenWidthPx || heightPx != screenHeightPx || landscape != isLandscape
+    screenWidthPx = widthPx.coerceAtLeast(200)
+    screenHeightPx = heightPx.coerceAtLeast(200)
+    isLandscape = landscape
+    gestureDispatcher.updateScreenBounds(screenWidthPx, screenHeightPx)
+    engine.updateDimensions(
+      screenWidthPx = screenWidthPx.toFloat(),
+      screenHeightPx = screenHeightPx.toFloat(),
+      density = density,
+      padDiameterDp = config.padDiameterDp,
+    )
+    if (changed && visible) {
+      layoutOverlays()
+    }
+  }
+
+  fun updateKeyboardHeight(imeHeightPx: Int) {
+    val normalized = imeHeightPx.coerceAtLeast(0)
+    if (normalized == keyboardHeightPx) return
+    keyboardHeightPx = normalized
+    ZReachRuntimeBus.updateRuntimeStatus { it.copy(keyboardVisible = normalized > 0) }
+
+    if (!visible) return
+    if (config.keyboardBehavior == KeyboardBehavior.MINIMIZE_TO_PILL) {
+      if (normalized > 0 && !minimized) {
+        keyboardAutoMinimized = true
+        setMinimized(true)
+      } else if (normalized == 0 && keyboardAutoMinimized) {
+        keyboardAutoMinimized = false
+        setMinimized(false)
+      }
+    } else if (config.keyboardBehavior == KeyboardBehavior.MOVE_ABOVE) {
+      layoutOverlays()
+    }
+  }
+
+  fun applyConfig(newConfig: ZReachConfig) {
+    config = newConfig
+    engine.updateDimensions(
+      screenWidthPx = screenWidthPx.toFloat(),
+      screenHeightPx = screenHeightPx.toFloat(),
+      density = density,
+      padDiameterDp = config.padDiameterDp,
+    )
+    cursorView.applyConfig(config)
+    collapsedPillView.applyConfig(config)
+    if (visible) {
+      layoutOverlays()
+    }
+  }
+
+  fun show() {
+    if (visible) return
+    visible = true
+    minimized = false
+    keyboardAutoMinimized = false
+    attachCursorView()
+    attachPadOrPill()
+    layoutOverlays()
+    scheduleIdleTimer()
+    ZReachRuntimeBus.updateRuntimeStatus {
+      it.copy(
+        overlayVisible = true,
+        minimizedToPill = minimized,
+        cursorX = engine.cursorX,
+        cursorY = engine.cursorY,
+      )
+    }
+  }
+
+  fun hide() {
+    if (!visible) return
+    visible = false
+    isTouching = false
+    handler.removeCallbacksAndMessages(null)
+    gestureDispatcher.cancelActiveDrag()
+    handleEngineEvents(engine.clearActiveModes())
+    dismissRadialMenu()
+    detachViewSafe(cursorView)
+    detachViewSafe(padContainer)
+    detachViewSafe(collapsedPillView)
+    ZReachRuntimeBus.updateRuntimeStatus {
+      it.copy(
+        overlayVisible = false,
+        dragLockActive = false,
+        scrollModeActive = false,
+        repositionModeActive = false,
+      )
+    }
+  }
+
+  fun setMinimized(collapse: Boolean) {
+    if (collapse && !config.collapsedPillEnabled) return
+    if (minimized == collapse) return
+    minimized = collapse
+    if (!collapse) keyboardAutoMinimized = false
+    if (visible) {
+      dismissRadialMenu()
+      attachPadOrPill()
+      layoutOverlays()
+      if (!minimized) scheduleIdleTimer()
+    }
+    ZReachRuntimeBus.updateRuntimeStatus { it.copy(minimizedToPill = minimized) }
+  }
+
+  fun toggleMinimized() {
+    setMinimized(!minimized)
+  }
+
+  fun enterRepositionMode() {
+    if (!visible) return
+    if (minimized) setMinimized(false)
+    handleEngineEvents(engine.setRepositionMode(true))
+  }
+
+  fun centerCursor() {
+    handleEngineEvents(engine.setCursorPosition(screenWidthPx * 0.5f, screenHeightPx * 0.44f))
+  }
+
+  fun setTemporaryTouchPassThrough(passThrough: Boolean) {
+    if (!visible || minimized || !padContainer.isAttachedToWindow) return
+    val currentFlag = padParams.flags
+    val nextFlag = if (passThrough) {
+      currentFlag or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    } else {
+      currentFlag and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+    }
+    if (currentFlag != nextFlag) {
+      padParams.flags = nextFlag
+      runCatching { windowManager?.updateViewLayout(padContainer, padParams) }
+    }
+  }
+
+  private fun onOrbitButtonClicked(action: PadAction) {
+    triggerHaptic(HapticKind.CLICK)
+    scheduleIdleTimer()
+    executeOverlayAction(action, engine.cursorX, engine.cursorY)
+  }
+
+  private fun onPadTouchEvent(event: MotionEvent): Boolean {
+    val now = SystemClock.uptimeMillis()
+    val containerOffset = (padContainer.totalWindowSizePx(config) - padContainer.padDiameterPx(config)) * 0.5f
+    // Event coordinates are local to RoundPadCanvasView!
+    val localX = event.x
+    val localY = event.y
+
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        val r = padContainer.padDiameterPx(config) * 0.5f
+        // Ignore clicks outside the circle radius (with tiny 4dp tolerance)
+        if (hypot(localX - r, localY - r) > r + (4f * density)) {
+          return false
+        }
+        isTouching = true
+        handler.removeCallbacks(idleTimeoutRunnable)
+        handler.removeCallbacks(pendingTapCheckRunnable)
+        handleEngineEvents(engine.onDown(localX, localY, event.rawX, event.rawY, now, config))
+        handler.removeCallbacks(activeTickRunnable)
+        handler.postDelayed(activeTickRunnable, 16L)
+        return true
+      }
+
+      MotionEvent.ACTION_MOVE -> {
+        handleEngineEvents(engine.onMove(localX, localY, event.rawX, event.rawY, now, config))
+        return true
+      }
+
+      MotionEvent.ACTION_UP -> {
+        isTouching = false
+        handler.removeCallbacks(activeTickRunnable)
+        handleEngineEvents(engine.onUp(localX, localY, now, config))
+        if (!config.instantSingleTap && (config.doubleTapAction != PadAction.NONE || config.doubleTapAndHoldDrag)) {
+          handler.removeCallbacks(pendingTapCheckRunnable)
+          handler.postDelayed(pendingTapCheckRunnable, (config.doubleTapWindowMs + 16).toLong())
+        }
+        scheduleIdleTimer()
+        return true
+      }
+
+      MotionEvent.ACTION_CANCEL -> {
+        isTouching = false
+        handler.removeCallbacks(activeTickRunnable)
+        handleEngineEvents(engine.onCancel())
+        scheduleIdleTimer()
+        return true
+      }
+    }
+    return false
+  }
+
+  private fun handleEngineEvents(events: List<EngineEvent>) {
+    for (event in events) {
+      when (event) {
+        is EngineEvent.MoveCursor -> {
+          updateCursorWindowPosition(event.x, event.y)
+          ZReachRuntimeBus.updateRuntimeStatus { it.copy(cursorX = event.x, cursorY = event.y) }
+        }
+
+        is EngineEvent.ExecuteAction -> {
+          executeOverlayAction(event.action, event.cursorX, event.cursorY)
+        }
+
+        is EngineEvent.StartDrag -> {
+          cursorView.triggerPulse()
+          gestureDispatcher.startDrag(event.x, event.y)
+        }
+
+        is EngineEvent.MoveDrag -> {
+          gestureDispatcher.moveDrag(event.x, event.y)
+        }
+
+        is EngineEvent.EndDrag -> {
+          cursorView.triggerPulse()
+          gestureDispatcher.endDrag(event.x, event.y)
+        }
+
+        is EngineEvent.DispatchScroll -> {
+          gestureDispatcher.dispatchScroll(event.x, event.y, event.dx, event.dy)
+        }
+
+        is EngineEvent.RepositionPadDelta -> {
+          if (!config.lockPadPosition) {
+            movePadByDelta(event.screenDx, event.screenDy)
+          }
+        }
+
+        EngineEvent.CommitPadPosition -> {
+          commitPadPosition()
+        }
+
+        is EngineEvent.HapticPulse -> {
+          triggerHaptic(event.kind)
+        }
+
+        is EngineEvent.StateChanged -> {
+          padContainer.padCanvas.updateVisualState(
+            isIdle = event.isIdle,
+            isTouching = event.isTouching,
+            dragLockActive = event.dragLockActive,
+            scrollModeActive = event.scrollModeActive,
+            repositionModeActive = event.repositionModeActive,
+            rimScrollActive = event.rimScrollActive,
+            thumbLocalX = event.thumbLocalX,
+            thumbLocalY = event.thumbLocalY,
+          )
+          cursorView.setModes(
+            dragLock = event.dragLockActive,
+            scrollMode = event.scrollModeActive,
+            isIdle = event.isIdle,
+          )
+          ZReachRuntimeBus.updateRuntimeStatus {
+            it.copy(
+              dragLockActive = event.dragLockActive,
+              scrollModeActive = event.scrollModeActive,
+              repositionModeActive = event.repositionModeActive,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  private fun executeOverlayAction(action: PadAction, cursorX: Float, cursorY: Float) {
+    when (action) {
+      PadAction.MINIMIZE_PAD -> setMinimized(true)
+      PadAction.RADIAL_QUICK_MENU -> showRadialMenu()
+      PadAction.TOGGLE_DRAG_LOCK -> handleEngineEvents(engine.toggleDragLock())
+      PadAction.TOGGLE_SCROLL_MODE -> handleEngineEvents(engine.toggleScrollMode())
+      PadAction.REPOSITION_PAD -> handleEngineEvents(engine.setRepositionMode(true))
+      PadAction.TAP_AT_CURSOR,
+      PadAction.DOUBLE_TAP_AT_CURSOR,
+      PadAction.LONG_PRESS_AT_CURSOR -> {
+        cursorView.triggerPulse()
+        gestureDispatcher.performAction(action, cursorX, cursorY, config.longPressDelayMs.toLong())
+      }
+      PadAction.NONE -> Unit
+      else -> {
+        gestureDispatcher.performAction(action, cursorX, cursorY, config.longPressDelayMs.toLong())
+      }
+    }
+  }
+
+  private fun showRadialMenu() {
+    if (radialMenuVisible || !visible) return
+    radialMenuVisible = true
+    radialMenuView.showForPadCenter(
+      centerX = padCenterX,
+      centerY = padCenterY,
+      screenWidth = screenWidthPx,
+      screenHeight = screenHeightPx,
+      config = config,
+    )
+    attachViewSafe(radialMenuView, radialParams)
+  }
+
+  private fun dismissRadialMenu() {
+    if (!radialMenuVisible) return
+    radialMenuVisible = false
+    detachViewSafe(radialMenuView)
+  }
+
+  private fun movePadByDelta(dx: Float, dy: Float) {
+    val halfSize = padContainer.totalWindowSizePx(config) * 0.5f
+    val margin = config.padEdgeMarginDp * density
+    padCenterX = (padCenterX + dx).coerceIn(halfSize + margin, (screenWidthPx - halfSize - margin).coerceAtLeast(halfSize))
+    padCenterY = (padCenterY + dy).coerceIn(halfSize + margin, (screenHeightPx - halfSize - margin).coerceAtLeast(halfSize))
+    updatePadWindowCoords()
+  }
+
+  private fun commitPadPosition() {
+    val margin = config.padEdgeMarginDp * density
+    val padRadius = padContainer.padDiameterPx(config) * 0.5f
+    val minCenterX = padRadius + margin
+    val maxCenterX = (screenWidthPx - padRadius - margin).coerceAtLeast(minCenterX)
+    val snappedX = if (config.snapPadToEdges) {
+      val leftDist = padCenterX - minCenterX
+      val rightDist = maxCenterX - padCenterX
+      if (leftDist < rightDist && leftDist < 56f * density) minCenterX
+      else if (rightDist <= leftDist && rightDist < 56f * density) maxCenterX
+      else padCenterX
+    } else {
+      padCenterX
+    }
+    padCenterX = snappedX
+    val xPct = (padCenterX / screenWidthPx.toFloat()).coerceIn(0.08f, 0.92f)
+    val yPct = (padCenterY / screenHeightPx.toFloat()).coerceIn(0.10f, 0.90f)
+    val side = if (xPct >= 0.5f) EdgeSide.RIGHT else EdgeSide.LEFT
+    updatePadWindowCoords()
+    onPersistPosition(xPct, yPct, isLandscape, side)
+  }
+
+  private fun layoutOverlays() {
+    val padWinSize = padContainer.totalWindowSizePx(config)
+    val padRadius = padContainer.padDiameterPx(config) * 0.5f
+    val margin = config.padEdgeMarginDp * density
+
+    val targetXPct = config.effectivePadXPct(isLandscape)
+    val targetYPct = config.effectivePadYPct(isLandscape)
+
+    val minCx = padRadius + margin
+    val maxCx = (screenWidthPx - padRadius - margin).coerceAtLeast(minCx)
+    val minCy = padRadius + margin
+    var maxCy = (screenHeightPx - padRadius - margin).coerceAtLeast(minCy)
+
+    if (keyboardHeightPx > 0 && config.keyboardBehavior == KeyboardBehavior.MOVE_ABOVE) {
+      val aboveImeMax = (screenHeightPx - keyboardHeightPx - padRadius - 12f * density).coerceAtLeast(minCy)
+      maxCy = minOf(maxCy, aboveImeMax)
+    }
+
+    padCenterX = (screenWidthPx * targetXPct).coerceIn(minCx, maxCx)
+    padCenterY = (screenHeightPx * targetYPct).coerceIn(minCy, maxCy)
+
+    padContainer.applyConfig(config, isOnRightHalf = padCenterX >= screenWidthPx * 0.5f)
+    padParams.width = padWinSize
+    padParams.height = padWinSize
+    updatePadWindowCoords()
+
+    val cursorWinSize = cursorView.windowCanvasSizePx
+    cursorParams.width = cursorWinSize
+    cursorParams.height = cursorWinSize
+    updateCursorWindowPosition(engine.cursorX, engine.cursorY)
+
+    pillParams.width = collapsedPillView.pillWidthPx
+    pillParams.height = collapsedPillView.pillHeightPx
+    pillParams.x = if (config.collapsedPillSide == EdgeSide.RIGHT) {
+      (screenWidthPx - collapsedPillView.pillWidthPx - (2 * density).toInt()).coerceAtLeast(0)
+    } else {
+      (2 * density).toInt()
+    }
+    pillParams.y = (padCenterY - collapsedPillView.pillHeightPx * 0.5f)
+      .toInt()
+      .coerceIn((40 * density).toInt(), (screenHeightPx - collapsedPillView.pillHeightPx - 40).coerceAtLeast(40))
+    if (collapsedPillView.isAttachedToWindow) {
+      runCatching { windowManager?.updateViewLayout(collapsedPillView, pillParams) }
+    }
+  }
+
+  private fun updatePadWindowCoords() {
+    val halfWin = padParams.width * 0.5f
+    padParams.x = (padCenterX - halfWin).toInt()
+    padParams.y = (padCenterY - halfWin).toInt()
+    if (padContainer.isAttachedToWindow) {
+      runCatching { windowManager?.updateViewLayout(padContainer, padParams) }
+    }
+  }
+
+  private fun updateCursorWindowPosition(cx: Float, cy: Float) {
+    val hotspot = cursorView.hotspotOffsetPx
+    cursorParams.x = (cx - hotspot).toInt()
+    cursorParams.y = (cy - hotspot).toInt()
+    if (cursorView.isAttachedToWindow) {
+      runCatching { windowManager?.updateViewLayout(cursorView, cursorParams) }
+    }
+  }
+
+  private fun scheduleIdleTimer() {
+    handler.removeCallbacks(idleTimeoutRunnable)
+    if (config.idleTimeoutSeconds > 0 && visible && !minimized) {
+      handler.postDelayed(idleTimeoutRunnable, config.idleTimeoutSeconds * 1000L + 40L)
+    }
+  }
+
+  private fun triggerHaptic(kind: HapticKind) {
+    if (!config.hapticsEnabled) return
+    val vib = vibrator ?: return
+    val baseDuration = config.hapticStrength.durationMs
+    val duration = when (kind) {
+      HapticKind.CLICK -> baseDuration
+      HapticKind.DOUBLE_CLICK -> (baseDuration * 0.85f).toLong().coerceAtLeast(8L)
+      HapticKind.LONG_PRESS, HapticKind.DRAG_START -> (baseDuration * 1.45f).toLong()
+      HapticKind.MODE_TOGGLE -> (baseDuration * 1.15f).toLong()
+    }
+    val amp = config.hapticStrength.amplitude.coerceIn(1, 255)
+    runCatching {
+      vib.vibrate(VibrationEffect.createOneShot(duration, amp))
+    }
+  }
+
+  private fun attachCursorView() {
+    attachViewSafe(cursorView, cursorParams)
+  }
+
+  private fun attachPadOrPill() {
+    if (minimized && config.collapsedPillEnabled) {
+      detachViewSafe(padContainer)
+      attachViewSafe(collapsedPillView, pillParams)
+    } else {
+      detachViewSafe(collapsedPillView)
+      attachViewSafe(padContainer, padParams)
+    }
+  }
+
+  private fun attachViewSafe(view: View, params: WindowManager.LayoutParams) {
+    if (!view.isAttachedToWindow) {
+      runCatching { windowManager?.addView(view, params) }
+    } else {
+      runCatching { windowManager?.updateViewLayout(view, params) }
+    }
+  }
+
+  private fun detachViewSafe(view: View) {
+    if (view.isAttachedToWindow) {
+      runCatching { windowManager?.removeViewImmediate(view) }
+    }
+  }
+
+  private fun createBaseOverlayParams(touchable: Boolean): WindowManager.LayoutParams {
+    var flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+      WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+      WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+    if (!touchable) {
+      flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    }
+    return WindowManager.LayoutParams(
+      WindowManager.LayoutParams.WRAP_CONTENT,
+      WindowManager.LayoutParams.WRAP_CONTENT,
+      WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+      flags,
+      PixelFormat.TRANSLUCENT,
+    ).apply {
+      gravity = Gravity.TOP or Gravity.START
+      layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+  }
+}

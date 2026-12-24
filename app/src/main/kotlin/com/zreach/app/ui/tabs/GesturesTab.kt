@@ -1,0 +1,208 @@
+package com.zreach.app.ui.tabs
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdsClick
+import androidx.compose.material.icons.rounded.DoubleArrow
+import androidx.compose.material.icons.rounded.SwipeVertical
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.zreach.app.model.HapticStrength
+import com.zreach.app.model.ZReachConfig
+import com.zreach.app.ui.components.ActionSelectorPillRow
+import com.zreach.app.ui.components.ExpressiveSettingCard
+import com.zreach.app.ui.components.PillChoiceGroup
+import com.zreach.app.ui.components.PillSwitchRow
+import com.zreach.app.ui.components.SliderWithPillBadge
+import kotlin.math.roundToInt
+
+@Composable
+fun GesturesTab(
+  config: ZReachConfig,
+  onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val isWide = maxWidth >= 660.dp
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      if (isWide) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            SingleClickCard(config, onUpdateConfig)
+            DoubleClickCard(config, onUpdateConfig)
+          }
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            TapAndHoldCard(config, onUpdateConfig)
+            ScrollAndHapticsCard(config, onUpdateConfig)
+          }
+        }
+      } else {
+        SingleClickCard(config, onUpdateConfig)
+        DoubleClickCard(config, onUpdateConfig)
+        TapAndHoldCard(config, onUpdateConfig)
+        ScrollAndHapticsCard(config, onUpdateConfig)
+      }
+    }
+  }
+}
+
+@Composable
+private fun SingleClickCard(
+  config: ZReachConfig,
+  onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+) {
+  ExpressiveSettingCard(
+    title = "Single Tap (Click)",
+    subtitle = "Choose what a quick tap on the round thumb pad does",
+    icon = Icons.Rounded.AdsClick,
+  ) {
+    ActionSelectorPillRow(
+      title = "Single Tap Action",
+      currentAction = config.singleTapAction,
+      onActionSelected = { act -> onUpdateConfig { it.copy(singleTapAction = act) } },
+    )
+    PillSwitchRow(
+      title = "Instant Single-Tap Response",
+      subtitle = "Fire click immediately on lift instead of waiting for double-tap timeout (double-tap also triggers its action on the 2nd tap)",
+      checked = config.instantSingleTap,
+      onCheckedChange = { instant -> onUpdateConfig { it.copy(instantSingleTap = instant) } },
+    )
+  }
+}
+
+@Composable
+private fun DoubleClickCard(
+  config: ZReachConfig,
+  onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+) {
+  ExpressiveSettingCard(
+    title = "Double Tap (Double Click) & Drag",
+    subtitle = "Configure double-tap actions and laptop-style tap-tap-drag",
+    icon = Icons.Rounded.DoubleArrow,
+  ) {
+    ActionSelectorPillRow(
+      title = "Double Tap Action",
+      currentAction = config.doubleTapAction,
+      onActionSelected = { act -> onUpdateConfig { it.copy(doubleTapAction = act) } },
+    )
+    SliderWithPillBadge(
+      title = "Double-Tap Detection Window",
+      subtitle = "Maximum gap between two quick taps",
+      valueText = "${config.doubleTapWindowMs} ms",
+      value = config.doubleTapWindowMs.toFloat(),
+      valueRange = 140f..400f,
+      onValueChange = { ms -> onUpdateConfig { it.copy(doubleTapWindowMs = ms.roundToInt()) } },
+    )
+    PillSwitchRow(
+      title = "Double-Tap & Hold to Drag",
+      subtitle = "Tap twice, hold on the second tap, and slide to drag items, highlight text, or resize split-screen panes",
+      checked = config.doubleTapAndHoldDrag,
+      onCheckedChange = { drag -> onUpdateConfig { it.copy(doubleTapAndHoldDrag = drag) } },
+    )
+  }
+}
+
+@Composable
+private fun TapAndHoldCard(
+  config: ZReachConfig,
+  onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+) {
+  ExpressiveSettingCard(
+    title = "Tap & Hold (Long Press)",
+    subtitle = "Hold thumb stationary inside the pad to trigger long press, drag lock, radial menu, or pad move",
+    icon = Icons.Rounded.TouchApp,
+  ) {
+    ActionSelectorPillRow(
+      title = "Tap & Hold Action",
+      currentAction = config.tapAndHoldAction,
+      onActionSelected = { act -> onUpdateConfig { it.copy(tapAndHoldAction = act) } },
+    )
+    SliderWithPillBadge(
+      title = "Hold Trigger Delay",
+      valueText = "${config.longPressDelayMs} ms",
+      value = config.longPressDelayMs.toFloat(),
+      valueRange = 220f..900f,
+      onValueChange = { ms -> onUpdateConfig { it.copy(longPressDelayMs = ms.roundToInt()) } },
+    )
+  }
+}
+
+@Composable
+private fun ScrollAndHapticsCard(
+  config: ZReachConfig,
+  onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+) {
+  ExpressiveSettingCard(
+    title = "Rim Scroll & Haptics",
+    subtitle = "Scroll pages along the outer circle edge with tactile feedback",
+    icon = Icons.Rounded.SwipeVertical,
+  ) {
+    PillSwitchRow(
+      title = "Circular Rim Edge Scroll",
+      subtitle = "Slide along the outer dashed 20% ring to smoothly scroll at the cursor",
+      checked = config.rimScrollEnabled,
+      onCheckedChange = { rim -> onUpdateConfig { it.copy(rimScrollEnabled = rim) } },
+    )
+    SliderWithPillBadge(
+      title = "Scroll Speed",
+      valueText = "${"%.2f".format(config.scrollSpeed)}x",
+      value = config.scrollSpeed,
+      valueRange = 0.4f..3.5f,
+      onValueChange = { spd -> onUpdateConfig { it.copy(scrollSpeed = spd) } },
+    )
+    PillSwitchRow(
+      title = "Natural Scroll Direction",
+      subtitle = "Content follows thumb movement direction (like touchscreens)",
+      checked = config.naturalScroll,
+      onCheckedChange = { nat -> onUpdateConfig { it.copy(naturalScroll = nat) } },
+    )
+    PillSwitchRow(
+      title = "Tactile Haptic Feedback",
+      subtitle = "Vibrate subtly on clicks, double-taps, long presses, and mode toggles",
+      checked = config.hapticsEnabled,
+      onCheckedChange = { hap -> onUpdateConfig { it.copy(hapticsEnabled = hap) } },
+    )
+    if (config.hapticsEnabled) {
+      Text(
+        text = "Haptic Intensity",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+      )
+      PillChoiceGroup(
+        options = HapticStrength.entries,
+        selected = config.hapticStrength,
+        labelProvider = { it.label },
+        onSelect = { str -> onUpdateConfig { it.copy(hapticStrength = str) } },
+      )
+    }
+  }
+}
