@@ -1,8 +1,38 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
+
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+  if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { load(it) }
+  }
+}
+
+val releaseStorePath = keystoreProperties.getProperty("storeFile")
+  ?: System.getenv("ANDROID_KEYSTORE_PATH")
+val releaseStoreFile = releaseStorePath
+  ?.takeIf { it.isNotBlank() }
+  ?.let { path ->
+    val direct = File(path)
+    if (direct.isAbsolute) direct else rootProject.file(path)
+  }
+  ?.takeIf { it.exists() }
+val releaseStorePassword = keystoreProperties.getProperty("storePassword")
+  ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = keystoreProperties.getProperty("keyAlias")
+  ?: System.getenv("ANDROID_KEY_ALIAS")
+val releaseKeyPassword = keystoreProperties.getProperty("keyPassword")
+  ?: System.getenv("ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = releaseStoreFile != null &&
+  !releaseStorePassword.isNullOrBlank() &&
+  !releaseKeyAlias.isNullOrBlank() &&
+  !releaseKeyPassword.isNullOrBlank()
 
 android {
   namespace = "com.zreach.app"
@@ -15,11 +45,28 @@ android {
     versionName = "1.0.6"
   }
 
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = releaseStoreFile
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+        enableV1Signing = true
+        enableV2Signing = true
+        enableV3Signing = true
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {

@@ -1,6 +1,6 @@
 # Add project specific ProGuard rules here.
 # Preserve Kotlinx Serialization metadata & serializers
--keepattributes *Annotation*, InnerClasses
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
 -dontnote kotlinx.serialization.AnnotationsKt
 
 -keepclassmembers class kotlinx.serialization.json.** {
@@ -17,6 +17,7 @@
 -keepclasseswithmembers class com.zreach.app.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keepclassmembers enum com.zreach.app.model.** { *; }
 
 # Preserve AccessibilityService and TileService referenced by AndroidManifest.xml
 -keep class com.zreach.app.service.** { *; }

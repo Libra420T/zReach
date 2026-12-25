@@ -37,31 +37,33 @@ A modern Material 3 **round thumb mouse & reachability trackpad** built for the 
 
 ---
 
-## Setup on Samsung Galaxy Z Fold 7
+## Setup on Android Foldables & Tablets
 
-1. Install the APK (download from **GitHub Actions** artifacts or build locally with `./gradlew assembleDebug`).
-2. Open **zReach** and navigate to **Fold & System** (or tap **Enable zReach** on the Overview banner).
-3. **If Android 13–16 grays out the Accessibility toggle** for a sideloaded APK:
+1. Install the signed release APK (`zReach-v*.apk` from **GitHub Releases** or **GitHub Actions** `zReach-release-signed-apk` artifact), or build locally with `./gradlew assembleRelease`.
+2. Open **zReach** and follow the initial permission prompt (or navigate to **Fold & System**).
+3. **If Android 13–17 grays out the Accessibility toggle** for a sideloaded APK:
    - Tap **Open App Info** → tap the **⋮** menu (top right) → **Allow restricted settings**.
 4. Enable **zReach Thumb Mouse** in Accessibility Settings.
-5. Recommended on Samsung One UI:
+5. Recommended across One UI, Pixel, ColorOS, and HyperOS:
    - Grant **Display over other apps**
-   - Set **Battery** to **Unrestricted** (prevents One UI Sleeping Apps from stopping the service)
+   - Set **Battery** to **Unrestricted** (prevents OEM sleeping apps from stopping the service)
    - Add the **zReach Mouse** Quick Settings tile from the notification shade editor.
 
 ---
 
 ## Build & CI (GitHub Actions)
 
-This repository includes [`.github/workflows/android.yml`](.github/workflows/android.yml), which automatically runs on every push/PR to `main`/`master` (and manual `workflow_dispatch`):
+This repository includes [`.github/workflows/android.yml`](.github/workflows/android.yml), which automatically runs on every push/PR to `main`/`master`, version tag push (`v*`), and manual `workflow_dispatch`:
 1. Runs unit tests (`./gradlew testDebugUnitTest`)
 2. Runs Android Lint (`./gradlew lintDebug`)
-3. Builds Debug & Unsigned Release APKs (`./gradlew assembleDebug assembleRelease`)
-4. Uploads `zReach-debug-apk`, `zReach-release-unsigned-apk`, and `zReach-lint-report` as GitHub Actions build artifacts.
+3. Builds Debug APK (`./gradlew assembleDebug`)
+4. Signs the Release APK (`./gradlew assembleRelease`) using `key.properties` locally or GitHub Actions signing secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), falling back to unsigned release on unprivileged PRs
+5. Verifies the v1/v2/v3 APK signature with `apksigner verify` and publishes the signed APK to **GitHub Releases** when tagging `v*`
 
 ### Local Build Commands
 ```bash
 ./gradlew testDebugUnitTest
 ./gradlew lintDebug
 ./gradlew assembleDebug
+./gradlew assembleRelease
 ```
