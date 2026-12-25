@@ -19,6 +19,7 @@ import com.zreach.app.R
 import com.zreach.app.data.ServiceCommand
 import com.zreach.app.data.ZReachRepository
 import com.zreach.app.data.ZReachRuntimeBus
+import com.zreach.app.fold.DeviceIdentifier
 import com.zreach.app.fold.FoldHeuristic
 import com.zreach.app.fold.FoldStateMonitor
 import com.zreach.app.model.FoldDiagnostics
@@ -192,7 +193,13 @@ class ZReachAccessibilityService : AccessibilityService() {
 
   private fun evaluateAndApplyVisibility() {
     val snapshot = foldMonitor.snapshot.value
-    val posture = FoldHeuristic.classifyPosture(snapshot, latestConfig.minUnfoldedWidthDp)
+    val identity = snapshot.deviceIdentity ?: DeviceIdentifier.fromAndroidBuild(this, snapshot)
+    val effectiveFormFactor = FoldHeuristic.resolveFormFactor(snapshot, latestConfig.deviceFormFactorOverride)
+    val posture = FoldHeuristic.classifyPosture(
+      snapshot = snapshot,
+      minUnfoldedWidthDp = latestConfig.minUnfoldedWidthDp,
+      deviceFormFactorOverride = latestConfig.deviceFormFactorOverride,
+    )
     val inExcludedApp = currentPackage.isNotBlank() && currentPackage in latestConfig.excludedPackages
     val (shouldShow, reason) = FoldHeuristic.evaluateVisibility(
       config = latestConfig,
@@ -208,6 +215,8 @@ class ZReachAccessibilityService : AccessibilityService() {
         posture = posture,
         overlayShouldShow = shouldShow,
         reason = reason,
+        effectiveFormFactor = effectiveFormFactor,
+        deviceIdentity = identity,
       ),
     )
 

@@ -227,6 +227,7 @@ data class ZReachConfig(
   val minUnfoldedWidthDp: Int = 540,
   val allowInLandscape: Boolean = true,
   val overlayWindowMode: OverlayWindowMode = OverlayWindowMode.AUTO,
+  val deviceFormFactorOverride: DeviceFormFactor = DeviceFormFactor.AUTO,
 
   // Position & Layout
   val padPositionPreset: PadPositionPreset = PadPositionPreset.BOTTOM_RIGHT,
@@ -315,4 +316,40 @@ data class ZReachConfig(
 
   fun effectivePadYPct(isLandscape: Boolean): Float =
     if (isLandscape && separateLandscapePosition) landscapePadYPct else padYPct
+
+  fun tunedForDevice(
+    identity: DeviceIdentity,
+    effectiveFormFactor: DeviceFormFactor,
+  ): ZReachConfig = when (effectiveFormFactor) {
+    DeviceFormFactor.BOOK_FOLDABLE,
+    DeviceFormFactor.AUTO,
+    -> copy(
+      activationMode = ActivationMode.UNFOLDED_ONLY,
+      minUnfoldedWidthDp = identity.recommendedMinWidthDp.coerceIn(460, 720),
+      padDiameterDp = 160f,
+      cursorSpeed = 2.4f,
+    ).normalized()
+
+    DeviceFormFactor.CLAMSHELL_FLIP -> copy(
+      activationMode = ActivationMode.UNFOLDED_ONLY,
+      minUnfoldedWidthDp = 460,
+      padDiameterDp = 136f,
+      padXPct = 0.80f,
+      padYPct = 0.88f,
+      cursorSpeed = 2.15f,
+    ).normalized()
+
+    DeviceFormFactor.TABLET -> copy(
+      activationMode = ActivationMode.UNFOLDED_ONLY,
+      minUnfoldedWidthDp = 580,
+      padDiameterDp = 176f,
+      cursorSpeed = 3.1f,
+    ).normalized()
+
+    DeviceFormFactor.STANDARD_PHONE -> copy(
+      activationMode = ActivationMode.ALWAYS_ON,
+      padDiameterDp = 136f,
+      cursorSpeed = 2.0f,
+    ).normalized()
+  }
 }

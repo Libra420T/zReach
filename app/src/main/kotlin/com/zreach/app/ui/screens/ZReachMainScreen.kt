@@ -96,6 +96,7 @@ fun ZReachMainScreen(
   onImportJson: (String) -> Result<Unit>,
   onResetDefaults: () -> Unit,
   modifier: Modifier = Modifier,
+  onAutoTuneForDevice: () -> Unit = {},
 ) {
   val pagerState = rememberPagerState(
     initialPage = selectedTab.ordinal,
@@ -205,8 +206,10 @@ fun ZReachMainScreen(
             runtimeStatus = runtimeStatus,
             permissionHealth = permissionHealth,
             installedApps = installedApps,
+            foldDiagnostics = foldDiagnostics,
             onUpdateConfig = onUpdateConfig,
             onServiceCommand = onServiceCommand,
+            onAutoTuneForDevice = onAutoTuneForDevice,
             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
             onOpenAppInfoSettings = onOpenAppInfoSettings,
             onOpenOverlaySettings = onOpenOverlaySettings,

@@ -12,8 +12,10 @@ import com.zreach.app.data.PermissionHealthChecker
 import com.zreach.app.data.ServiceCommand
 import com.zreach.app.data.ZReachRepository
 import com.zreach.app.data.ZReachRuntimeBus
+import com.zreach.app.fold.DeviceIdentifier
 import com.zreach.app.fold.FoldHeuristic
 import com.zreach.app.fold.FoldStateMonitor
+import com.zreach.app.model.DeviceFormFactor
 import com.zreach.app.model.FoldDiagnostics
 import com.zreach.app.model.PadPositionPreset
 import com.zreach.app.model.PermissionHealth
@@ -100,7 +102,13 @@ class ZReachViewModel(
     if (runtime.serviceConnected) {
       serviceDiag
     } else {
-      val posture = FoldHeuristic.classifyPosture(localSnap, cfg.minUnfoldedWidthDp)
+      val identity = localSnap.deviceIdentity ?: DeviceIdentifier.fromAndroidBuild(getApplication(), localSnap)
+      val effectiveFormFactor = FoldHeuristic.resolveFormFactor(localSnap, cfg.deviceFormFactorOverride)
+      val posture = FoldHeuristic.classifyPosture(
+        snapshot = localSnap,
+        minUnfoldedWidthDp = cfg.minUnfoldedWidthDp,
+        deviceFormFactorOverride = cfg.deviceFormFactorOverride,
+      )
       val (shouldShow, reason) = FoldHeuristic.evaluateVisibility(
         config = cfg,
         posture = posture,
@@ -113,6 +121,8 @@ class ZReachViewModel(
         posture = posture,
         overlayShouldShow = shouldShow,
         reason = reason,
+        effectiveFormFactor = effectiveFormFactor,
+        deviceIdentity = identity,
       )
     }
   }.stateIn(
@@ -154,6 +164,12 @@ class ZReachViewModel(
     viewModelScope.launch {
       repository.markFirstLaunchPermissionPromptShown()
     }
+  }
+
+  fun applyOptimalSettingsForDetectedDevice() {
+    val diag = foldDiagnostics.value
+    val tuned = config.value.tunedForDevice(diag.deviceIdentity, diag.effectiveFormFactor)
+    updateConfig { tuned }
   }
 
   fun updateFoldingFeatures(features: List<FoldingFeature>) {

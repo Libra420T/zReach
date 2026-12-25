@@ -129,13 +129,18 @@ class FoldStateMonitor(context: Context) {
     val isLandscape = widthPx > heightPx ||
       displayCtx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    return DisplaySnapshot(
+    val rawSnapshot = DisplaySnapshot(
       widthPx = widthPx,
       heightPx = heightPx,
       density = density,
       isLandscape = isLandscape,
       hingeAngleDegrees = latestHingeAngle,
       foldFeatureKind = latestFoldFeatureKind,
+    )
+    val identity = DeviceIdentifier.fromAndroidBuild(appContext, rawSnapshot)
+    return rawSnapshot.copy(
+      hasHingeSensor = identity.hasHingeSensor,
+      deviceIdentity = identity,
     )
   }
 }

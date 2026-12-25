@@ -107,6 +107,7 @@ class MainActivity : ComponentActivity() {
             onUpdateConfig = viewModel::updateConfig,
             onApplyPreset = viewModel::applyPreset,
             onApplyPositionPreset = viewModel::applyPositionPreset,
+            onAutoTuneForDevice = viewModel::applyOptimalSettingsForDetectedDevice,
             onServiceCommand = viewModel::sendServiceCommand,
             onAllowAllPermissions = ::startGuidedAllPermissions,
             onDismissPermissionOnboarding = {

@@ -1050,9 +1050,9 @@ fun PermissionOnboardingSheet(
           )
           Text(
             text = if (permissionHealth.fullyOptimized) {
-              "Your Galaxy Z Fold thumb mouse is ready to float cleanly over all apps."
+              "Your foldable & tablet thumb mouse is ready to float cleanly over all apps."
             } else {
-              "Enable $missingCount permission${if (missingCount == 1) "" else "s"} so zReach works seamlessly when unfolded."
+              "Enable $missingCount permission${if (missingCount == 1) "" else "s"} so zReach works seamlessly across foldables & tablets."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1084,7 +1084,7 @@ fun PermissionOnboardingSheet(
       PermissionSheetRow(
         icon = Icons.Rounded.BatteryChargingFull,
         title = "Unrestricted Battery",
-        subtitle = "Keeps the thumb mouse responsive without Samsung sleep",
+        subtitle = "Keeps the thumb mouse responsive without OEM background sleep",
         granted = permissionHealth.ignoringBatteryOptimizations,
         actionText = "Exempt",
         onClick = onRequestBattery,
@@ -1092,7 +1092,7 @@ fun PermissionOnboardingSheet(
       PermissionSheetRow(
         icon = Icons.Rounded.Layers,
         title = "Display Over Other Apps",
-        subtitle = "Enables fallback App Overlay across One UI Multi-Window",
+        subtitle = "Enables fallback App Overlay across split-screen & multi-window",
         granted = permissionHealth.overlayGranted,
         actionText = "Allow",
         onClick = onRequestOverlay,
@@ -1117,7 +1117,7 @@ fun PermissionOnboardingSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(
-              text = "Installed directly from GitHub? If Samsung grays out Accessibility, open App Info -> ⋮ menu -> Allow restricted settings.",
+              text = "Installed directly from GitHub? If Android grays out Accessibility, open App Info -> ⋮ menu -> Allow restricted settings.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
@@ -1248,6 +1248,7 @@ private val zReachSettingsDirectory = listOf(
   SettingDirectoryItem("Tap & Hold (Long Press)", "Long press action and hold trigger delay ms", SettingsTab.GESTURES, "long press hold radial menu drag lock delay"),
   SettingDirectoryItem("Scroll Mode, Rim Scroll & Haptics", "Outer rim scroll, scroll speed, natural scroll direction, vibration strength", SettingsTab.GESTURES, "scroll rim speed natural direction haptic vibration"),
   SettingDirectoryItem("Permissions & Restricted Guide", "Accessibility Service, Display Over Other Apps, Battery, Notifications", SettingsTab.FOLD_SYSTEM, "permission accessibility overlay battery notification sideload"),
+  SettingDirectoryItem("Detected Hardware & Form Factor", "Brand, hardware & model identifier, form-factor override & 1-tap auto-tune", SettingsTab.FOLD_SYSTEM, "device brand model hardware samsung google pixel motorola razr oneplus xiaomi oppo vivo honor lenovo flip tablet form factor auto tune"),
   SettingDirectoryItem("Overlay Window Engine", "Auto (Smart), Accessibility Layer, App Overlay & live attach status", SettingsTab.FOLD_SYSTEM, "overlay window engine auto smart accessibility layer attach"),
   SettingDirectoryItem("Fold Threshold, Keyboard & Exclusions", "Min unfolded dp threshold, landscape toggle, keyboard move/collapse, excluded apps", SettingsTab.FOLD_SYSTEM, "threshold width dp keyboard exclude pause apps gaming"),
   SettingDirectoryItem("Theme, JSON Backup & Reset", "System/Dark/Light theme, Material You dynamic colors, Export/Import JSON, Reset", SettingsTab.FOLD_SYSTEM, "theme dark light dynamic colors export import backup reset"),

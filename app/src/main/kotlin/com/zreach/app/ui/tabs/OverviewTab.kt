@@ -296,13 +296,52 @@ private fun FoldTelemetryCard(
           } else {
             "Threshold ≥ ${config.minUnfoldedWidthDp} dp"
           }
-          val hingeText = snap.hingeAngleDegrees?.let { "Hinge ${it.roundToInt()}°" } ?: "Geometry detect"
+          val hingeText = snap.hingeAngleDegrees?.let { "Hinge ${it.roundToInt()}°" }
+            ?: if (snap.hasHingeSensor) "Hinge sensor ready" else "Geometry detect"
           Text(
             text = "$hingeText • $overlayInfo",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
           )
         }
+      }
+    }
+
+    val identity = foldDiagnostics.deviceIdentity
+    val hwText = listOfNotNull(
+      identity.deviceCode.takeIf { it.isNotBlank() }?.let { "codename: $it" },
+      identity.hardware.ifBlank { identity.board }.takeIf { it.isNotBlank() }?.let { "hw: $it" },
+      "API ${identity.sdkInt}",
+    ).joinToString(" • ")
+    Surface(
+      shape = RoundedCornerShape(18.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "${identity.brandDisplay} • ${identity.modelDisplay}",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+          )
+          Text(
+            text = "${foldDiagnostics.effectiveFormFactor.label} • $hwText",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        StatusPillBadge(
+          text = foldDiagnostics.effectiveFormFactor.shortLabel,
+          containerColor = MaterialTheme.colorScheme.secondaryContainer,
+          contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
       }
     }
 

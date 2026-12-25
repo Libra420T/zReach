@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.AppBlocking
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -62,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import com.zreach.app.BuildConfig
 import com.zreach.app.data.ServiceCommand
 import com.zreach.app.model.AppThemeMode
+import com.zreach.app.model.DeviceFormFactor
+import com.zreach.app.model.FoldDiagnostics
 import com.zreach.app.model.KeyboardBehavior
 import com.zreach.app.model.OverlayWindowMode
 import com.zreach.app.model.PermissionHealth
@@ -97,6 +100,8 @@ fun FoldSystemTab(
   onImportJson: (String) -> Result<Unit>,
   onResetDefaults: () -> Unit,
   modifier: Modifier = Modifier,
+  foldDiagnostics: FoldDiagnostics = FoldDiagnostics(),
+  onAutoTuneForDevice: () -> Unit = {},
 ) {
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val isWide = maxWidth >= 660.dp
@@ -125,6 +130,12 @@ fun FoldSystemTab(
               onRequestBatteryOptimization = onRequestBatteryOptimization,
               onRequestNotifications = onRequestNotifications,
               onOpenPermissionOnboarding = onOpenPermissionOnboarding,
+            )
+            DeviceIdentityCard(
+              config = config,
+              foldDiagnostics = foldDiagnostics,
+              onUpdateConfig = onUpdateConfig,
+              onAutoTuneForDevice = onAutoTuneForDevice,
             )
             OverlayEngineCard(
               config = config,
@@ -163,6 +174,12 @@ fun FoldSystemTab(
           onRequestNotifications = onRequestNotifications,
           onOpenPermissionOnboarding = onOpenPermissionOnboarding,
         )
+        DeviceIdentityCard(
+          config = config,
+          foldDiagnostics = foldDiagnostics,
+          onUpdateConfig = onUpdateConfig,
+          onAutoTuneForDevice = onAutoTuneForDevice,
+        )
         OverlayEngineCard(
           config = config,
           runtimeStatus = runtimeStatus,
@@ -189,6 +206,105 @@ fun FoldSystemTab(
 }
 
 @Composable
+private fun DeviceIdentityCard(
+  config: ZReachConfig,
+  foldDiagnostics: FoldDiagnostics,
+  onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
+  onAutoTuneForDevice: () -> Unit,
+) {
+  val identity = foldDiagnostics.deviceIdentity
+  val effectiveFormFactor = foldDiagnostics.effectiveFormFactor
+  var tunedBanner by remember { mutableStateOf<String?>(null) }
+
+  ExpressiveSettingCard(
+    title = "Detected Hardware & Form Factor",
+    subtitle = identity.notes.ifBlank {
+      "Universal brand, hardware & model recognition for foldables & tablets"
+    },
+    icon = Icons.Rounded.DevicesFold,
+    trailingBadge = {
+      StatusPillBadge(
+        text = identity.confidence.label,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+      )
+    },
+  ) {
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = MaterialTheme.colorScheme.surfaceContainer,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(
+          text = "${identity.brandDisplay} • ${identity.modelDisplay}",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+        )
+        val codes = listOfNotNull(
+          identity.modelCode.takeIf { it.isNotBlank() }?.let { "Model: $it" },
+          identity.deviceCode.takeIf { it.isNotBlank() }?.let { "Device: $it" },
+          identity.hardware.ifBlank { identity.board }.takeIf { it.isNotBlank() }?.let { "HW: $it" },
+        ).joinToString(" • ")
+        if (codes.isNotBlank()) {
+          Text(
+            text = codes,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        val sensorText = if (identity.hasHingeSensor) "Hinge sensor detected" else "Single-panel / geometry sensor"
+        Text(
+          text = "Active Type: ${effectiveFormFactor.label} • $sensorText • Android SDK ${identity.sdkInt}",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+    }
+
+    Text(
+      text = "Form Factor Override",
+      style = MaterialTheme.typography.labelLarge,
+      color = MaterialTheme.colorScheme.primary,
+      fontWeight = FontWeight.SemiBold,
+    )
+    PillChoiceGroup(
+      options = DeviceFormFactor.entries,
+      selected = config.deviceFormFactorOverride,
+      labelProvider = { it.shortLabel },
+      selectedDescription = config.deviceFormFactorOverride.description,
+      onSelect = { mode ->
+        tunedBanner = null
+        onUpdateConfig { it.copy(deviceFormFactorOverride = mode) }
+      },
+    )
+
+    FilledTonalButton(
+      onClick = {
+        onAutoTuneForDevice()
+        tunedBanner = "Applied optimal pad size, cursor speed & threshold for ${identity.brandDisplay} ${effectiveFormFactor.shortLabel}"
+      },
+      shape = CircleShape,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+      Text("  Auto-Tune Pad for ${identity.brandDisplay} ${effectiveFormFactor.shortLabel}")
+    }
+
+    if (!tunedBanner.isNullOrBlank()) {
+      StatusPillBadge(
+        text = tunedBanner!!,
+        containerColor = StatusGood.copy(alpha = 0.18f),
+        contentColor = StatusGood,
+      )
+    }
+  }
+}
+
+@Composable
 private fun OverlayEngineCard(
   config: ZReachConfig,
   runtimeStatus: ServiceRuntimeStatus,
@@ -197,7 +313,7 @@ private fun OverlayEngineCard(
 ) {
   ExpressiveSettingCard(
     title = "Overlay Window Engine",
-    subtitle = "Select how the floating thumb pad renders on Samsung One UI",
+    subtitle = "Select how the floating thumb pad renders across Android devices & split screens",
     icon = Icons.Rounded.Layers,
     trailingBadge = {
       val (bg, fg, label) = when {
@@ -270,8 +386,8 @@ private fun PermissionsCard(
   var showRestrictedGuide by remember { mutableStateOf(!permissionHealth.accessibilityEnabled) }
 
   ExpressiveSettingCard(
-    title = "Permissions & Samsung Setup",
-    subtitle = "Required permissions for reliable Z Fold 7 overlay & gestures",
+    title = "Permissions & Device Setup",
+    subtitle = "Required permissions for foldables, flips & tablets",
     icon = Icons.Rounded.Security,
     trailingBadge = {
       StatusPillBadge(
@@ -301,7 +417,7 @@ private fun PermissionsCard(
       onClick = onOpenAccessibilitySettings,
     )
 
-    // Helpful Android 13–16 Restricted Settings walkthrough for sideloaded APKs
+    // Helpful Android 13–17 Restricted Settings walkthrough for sideloaded APKs
     Surface(
       shape = RoundedCornerShape(20.dp),
       color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
@@ -317,7 +433,7 @@ private fun PermissionsCard(
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(
-            text = "Galaxy Z Fold / Android 14–16 Sideload Tip",
+            text = "Android 13–17 Sideloaded APK Tip",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -353,7 +469,7 @@ private fun PermissionsCard(
     PermissionItemRow(
       icon = Icons.Rounded.Layers,
       title = "Display Over Other Apps",
-      subtitle = "Recommended for consistent overlay layering across One UI Multi-Window",
+      subtitle = "Recommended for consistent overlay layering across split-screen & desktop windows",
       granted = permissionHealth.overlayGranted,
       actionLabel = if (permissionHealth.overlayGranted) "Granted" else "Allow",
       onClick = onOpenOverlaySettings,
@@ -362,7 +478,7 @@ private fun PermissionsCard(
     PermissionItemRow(
       icon = Icons.Rounded.BatteryChargingFull,
       title = "Unrestricted Battery",
-      subtitle = "Prevents Samsung Device Care from sleeping zReach in the background",
+      subtitle = "Prevents OEM battery savers (One UI, Pixel, ColorOS, HyperOS) from sleeping zReach",
       granted = permissionHealth.ignoringBatteryOptimizations,
       actionLabel = if (permissionHealth.ignoringBatteryOptimizations) "Unrestricted" else "Exempt",
       onClick = onRequestBatteryOptimization,
@@ -464,8 +580,8 @@ private fun FoldAndKeyboardCard(
       selected = widthPresets.firstOrNull { kotlin.math.abs(it - config.minUnfoldedWidthDp) < 8 } ?: -1,
       labelProvider = { dp ->
         when (dp) {
-          480 -> "Early (480 dp)"
-          540 -> "Z Fold (540 dp)"
+          480 -> "Compact (480 dp)"
+          540 -> "Foldable (540 dp)"
           else -> "Tablet (600 dp)"
         }
       },
@@ -473,7 +589,7 @@ private fun FoldAndKeyboardCard(
     )
     SliderWithPillBadge(
       title = "Unfolded Inner Width Threshold",
-      subtitle = "Display smallest-width dp considered unfolded (Z Fold 7 default: 540 dp)",
+      subtitle = "Display smallest-width dp considered unfolded (Book foldables default: 540 dp)",
       valueText = "${config.minUnfoldedWidthDp} dp",
       value = config.minUnfoldedWidthDp.toFloat(),
       valueRange = 460f..700f,
@@ -483,7 +599,7 @@ private fun FoldAndKeyboardCard(
     )
     PillSwitchRow(
       title = "Enable in Landscape Rotation",
-      subtitle = "Keep round thumb pad visible when rotating your unfolded Z Fold",
+      subtitle = "Keep round thumb pad visible when rotating your foldable or tablet",
       checked = config.allowInLandscape,
       onCheckedChange = { allow -> onUpdateConfig { it.copy(allowInLandscape = allow) } },
     )
@@ -666,7 +782,7 @@ private fun ThemeAndBackupCard(
     )
     PillSwitchRow(
       title = "Material You Dynamic Colors",
-      subtitle = "Adapt app accents from your Galaxy Z Fold wallpaper palette",
+      subtitle = "Adapt app accents from your device wallpaper palette",
       checked = config.useDynamicColors,
       onCheckedChange = { dyn -> onUpdateConfig { it.copy(useDynamicColors = dyn) } },
     )
@@ -728,7 +844,7 @@ private fun ThemeAndBackupCard(
     }
 
     Text(
-      text = "zReach v${BuildConfig.VERSION_NAME} • Built for Galaxy Z Fold & Android Foldables",
+      text = "zReach v${BuildConfig.VERSION_NAME} • Built for Galaxy Z Fold, Foldables & Tablets",
       style = MaterialTheme.typography.bodySmall,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
