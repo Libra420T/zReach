@@ -316,6 +316,7 @@ private fun FoldTelemetryCard(
       options = ActivationMode.entries,
       selected = config.activationMode,
       labelProvider = { it.label },
+      selectedDescription = config.activationMode.description,
       onSelect = onSelectActivationMode,
     )
 
@@ -439,7 +440,7 @@ private fun FoldDiagramGraphic(
 private fun PresetsCard(onApplyPreset: (ZReachPreset) -> Unit) {
   ExpressiveSettingCard(
     title = "Quick Fold Profiles",
-    subtitle = "One-tap layouts tuned for different hands and postures",
+    subtitle = "One-tap starter layouts tuned for different hands and postures",
     icon = Icons.Rounded.AutoAwesome,
   ) {
     Row(
@@ -449,12 +450,13 @@ private fun PresetsCard(onApplyPreset: (ZReachPreset) -> Unit) {
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       ZReachPresets.all.forEach { preset ->
+        val sample = preset.transform(ZReachConfig())
         Surface(
           shape = RoundedCornerShape(22.dp),
           color = MaterialTheme.colorScheme.surfaceContainer,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
           modifier = Modifier
-            .width(184.dp)
+            .width(196.dp)
             .clip(RoundedCornerShape(22.dp))
             .clickable { onApplyPreset(preset) },
         ) {
@@ -462,12 +464,37 @@ private fun PresetsCard(onApplyPreset: (ZReachPreset) -> Unit) {
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Text(
-              text = preset.name,
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.primary,
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = preset.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+              )
+              Canvas(modifier = Modifier.size(width = 26.dp, height = 14.dp)) {
+                drawCircle(
+                  color = Color(sample.padFillColorArgb),
+                  radius = 6.dp.toPx(),
+                  center = Offset(7.dp.toPx(), size.height * 0.5f),
+                )
+                drawCircle(
+                  color = Color(sample.padAccentColorArgb),
+                  radius = 6.dp.toPx(),
+                  center = Offset(7.dp.toPx(), size.height * 0.5f),
+                  style = Stroke(width = 1.5.dp.toPx()),
+                )
+                drawCircle(
+                  color = Color(sample.cursorColorArgb),
+                  radius = 5.5.dp.toPx(),
+                  center = Offset(19.dp.toPx(), size.height * 0.5f),
+                )
+              }
+            }
             Text(
               text = preset.subtitle,
               style = MaterialTheme.typography.bodySmall,

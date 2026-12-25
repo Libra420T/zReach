@@ -458,12 +458,27 @@ private fun FoldAndKeyboardCard(
     subtitle = "Adjust fold detection threshold, keyboard handling, and app exclusions",
     icon = Icons.Rounded.DevicesFold,
   ) {
+    val widthPresets = listOf(480, 540, 600)
+    PillChoiceGroup(
+      options = widthPresets,
+      selected = widthPresets.firstOrNull { kotlin.math.abs(it - config.minUnfoldedWidthDp) < 8 } ?: -1,
+      labelProvider = { dp ->
+        when (dp) {
+          480 -> "Early (480 dp)"
+          540 -> "Z Fold (540 dp)"
+          else -> "Tablet (600 dp)"
+        }
+      },
+      onSelect = { dp -> onUpdateConfig { it.copy(minUnfoldedWidthDp = dp) } },
+    )
     SliderWithPillBadge(
       title = "Unfolded Inner Width Threshold",
       subtitle = "Display smallest-width dp considered unfolded (Z Fold 7 default: 540 dp)",
       valueText = "${config.minUnfoldedWidthDp} dp",
       value = config.minUnfoldedWidthDp.toFloat(),
       valueRange = 460f..700f,
+      stepSize = 10f,
+      valueFormatter = { "${it.toInt()} dp" },
       onValueChange = { dp -> onUpdateConfig { it.copy(minUnfoldedWidthDp = dp.toInt()) } },
     )
     PillSwitchRow(
@@ -483,6 +498,7 @@ private fun FoldAndKeyboardCard(
       options = KeyboardBehavior.entries,
       selected = config.keyboardBehavior,
       labelProvider = { it.label },
+      selectedDescription = config.keyboardBehavior.description,
       onSelect = { kb -> onUpdateConfig { it.copy(keyboardBehavior = kb) } },
     )
 
@@ -548,11 +564,22 @@ private fun FoldAndKeyboardCard(
           .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Text(
-          text = "Excluded Apps",
-          style = MaterialTheme.typography.headlineSmall,
-          fontWeight = FontWeight.Bold,
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = "Excluded Apps (${config.excludedPackages.size})",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+          )
+          if (config.excludedPackages.isNotEmpty()) {
+            TextButton(onClick = { onUpdateConfig { it.copy(excludedPackages = emptySet()) } }) {
+              Text("Clear All")
+            }
+          }
+        }
         OutlinedTextField(
           value = query,
           onValueChange = { query = it },
@@ -618,6 +645,7 @@ private fun ThemeAndBackupCard(
   var showResetConfirm by remember { mutableStateOf(false) }
   var importText by remember { mutableStateOf("") }
   var importError by remember { mutableStateOf<String?>(null) }
+  var backupStatusNote by remember { mutableStateOf<String?>(null) }
 
   ExpressiveSettingCard(
     title = "Appearance, Backup & Reset",
@@ -648,7 +676,10 @@ private fun ThemeAndBackupCard(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       FilledTonalButton(
-        onClick = { showExportDialog = true },
+        onClick = {
+          backupStatusNote = null
+          showExportDialog = true
+        },
         shape = CircleShape,
         modifier = Modifier.weight(1f),
       ) {
@@ -657,6 +688,7 @@ private fun ThemeAndBackupCard(
       }
       FilledTonalButton(
         onClick = {
+          backupStatusNote = null
           importText = ""
           importError = null
           showImportDialog = true
@@ -684,6 +716,14 @@ private fun ThemeAndBackupCard(
       Text(
         text = "  Reset All Settings to Defaults",
         color = MaterialTheme.colorScheme.error,
+      )
+    }
+
+    if (!backupStatusNote.isNullOrBlank()) {
+      StatusPillBadge(
+        text = backupStatusNote!!,
+        containerColor = StatusGood.copy(alpha = 0.18f),
+        contentColor = StatusGood,
       )
     }
 
@@ -715,6 +755,7 @@ private fun ThemeAndBackupCard(
           onClick = {
             context.getSystemService(android.content.ClipboardManager::class.java)
               ?.setPrimaryClip(android.content.ClipData.newPlainText("zReach Config", exported))
+            backupStatusNote = "Configuration JSON copied to clipboard ✓"
             showExportDialog = false
           },
           shape = CircleShape,
@@ -760,6 +801,7 @@ private fun ThemeAndBackupCard(
           onClick = {
             val res = onImportJson(importText)
             if (res.isSuccess) {
+              backupStatusNote = "Imported JSON settings ✓"
               showImportDialog = false
             } else {
               importError = "Invalid zReach JSON configuration."
@@ -785,6 +827,7 @@ private fun ThemeAndBackupCard(
         Button(
           onClick = {
             onResetDefaults()
+            backupStatusNote = "Default settings restored ✓"
             showResetConfirm = false
           },
           shape = CircleShape,

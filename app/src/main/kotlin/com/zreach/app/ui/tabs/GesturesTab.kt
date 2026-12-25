@@ -3,6 +3,8 @@ package com.zreach.app.ui.tabs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +29,7 @@ import com.zreach.app.ui.components.ExpressiveSettingCard
 import com.zreach.app.ui.components.PillChoiceGroup
 import com.zreach.app.ui.components.PillSwitchRow
 import com.zreach.app.ui.components.SliderWithPillBadge
+import com.zreach.app.ui.components.StatusPillBadge
 import kotlin.math.roundToInt
 
 @Composable
@@ -45,6 +48,8 @@ fun GesturesTab(
         .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+      GestureCheatSheetBanner(config = config)
+
       if (isWide) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -75,6 +80,42 @@ fun GesturesTab(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GestureCheatSheetBanner(config: ZReachConfig) {
+  ExpressiveSettingCard(
+    title = "Active Gesture Map",
+    subtitle = "Your current thumb-pad control layout at a glance",
+    icon = Icons.Rounded.TouchApp,
+  ) {
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      StatusPillBadge(
+        text = "Tap: ${config.singleTapAction.shortLabel}",
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+      )
+      StatusPillBadge(
+        text = "2x Tap: ${config.doubleTapAction.shortLabel}",
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+      )
+      StatusPillBadge(
+        text = "Hold: ${config.tapAndHoldAction.shortLabel}",
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+      )
+      StatusPillBadge(
+        text = if (config.rimScrollEnabled) "Rim: Scroll (${"%.1f".format(config.scrollSpeed)}x)" else "Rim: Off",
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
 @Composable
 private fun SingleClickCard(
   config: ZReachConfig,
@@ -92,7 +133,7 @@ private fun SingleClickCard(
     )
     PillSwitchRow(
       title = "Instant Single-Tap Response",
-      subtitle = "Fire click immediately on lift instead of waiting for double-tap timeout (double-tap also triggers its action on the 2nd tap)",
+      subtitle = "Fires immediately on lift with zero delay (note: if double-tap is also enabled, the 1st tap will still fire before the 2nd)",
       checked = config.instantSingleTap,
       onCheckedChange = { instant -> onUpdateConfig { it.copy(instantSingleTap = instant) } },
     )
@@ -114,12 +155,26 @@ private fun DoubleClickCard(
       currentAction = config.doubleTapAction,
       onActionSelected = { act -> onUpdateConfig { it.copy(doubleTapAction = act) } },
     )
+    val winPicks = listOf(170, 230, 320)
+    PillChoiceGroup(
+      options = winPicks,
+      selected = winPicks.firstOrNull { kotlin.math.abs(it - config.doubleTapWindowMs) < 12 } ?: -1,
+      labelProvider = { ms ->
+        when (ms) {
+          170 -> "Fast (170 ms)"
+          230 -> "Balanced (230 ms)"
+          else -> "Relaxed (320 ms)"
+        }
+      },
+      onSelect = { ms -> onUpdateConfig { it.copy(doubleTapWindowMs = ms) } },
+    )
     SliderWithPillBadge(
       title = "Double-Tap Detection Window",
       subtitle = "Maximum gap between two quick taps",
       valueText = "${config.doubleTapWindowMs} ms",
       value = config.doubleTapWindowMs.toFloat(),
       valueRange = 140f..400f,
+      stepSize = 10f,
       valueFormatter = { "${it.roundToInt()} ms" },
       onValueChange = { ms -> onUpdateConfig { it.copy(doubleTapWindowMs = ms.roundToInt()) } },
     )
@@ -147,11 +202,25 @@ private fun TapAndHoldCard(
       currentAction = config.tapAndHoldAction,
       onActionSelected = { act -> onUpdateConfig { it.copy(tapAndHoldAction = act) } },
     )
+    val holdPicks = listOf(300, 420, 650)
+    PillChoiceGroup(
+      options = holdPicks,
+      selected = holdPicks.firstOrNull { kotlin.math.abs(it - config.longPressDelayMs) < 18 } ?: -1,
+      labelProvider = { ms ->
+        when (ms) {
+          300 -> "Quick (300 ms)"
+          420 -> "Balanced (420 ms)"
+          else -> "Patient (650 ms)"
+        }
+      },
+      onSelect = { ms -> onUpdateConfig { it.copy(longPressDelayMs = ms) } },
+    )
     SliderWithPillBadge(
       title = "Hold Trigger Delay",
       valueText = "${config.longPressDelayMs} ms",
       value = config.longPressDelayMs.toFloat(),
       valueRange = 220f..900f,
+      stepSize = 20f,
       valueFormatter = { "${it.roundToInt()} ms" },
       onValueChange = { ms -> onUpdateConfig { it.copy(longPressDelayMs = ms.roundToInt()) } },
     )
@@ -179,6 +248,7 @@ private fun ScrollAndHapticsCard(
       valueText = "${"%.2f".format(config.scrollSpeed)}x",
       value = config.scrollSpeed,
       valueRange = 0.4f..3.5f,
+      stepSize = 0.10f,
       valueFormatter = { "${"%.2f".format(it)}x" },
       onValueChange = { spd -> onUpdateConfig { it.copy(scrollSpeed = spd) } },
     )

@@ -11,9 +11,9 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zreach.app.model.FoldDiagnostics
@@ -38,7 +38,20 @@ private val Context.zReachDataStore: DataStore<Preferences> by preferencesDataSt
 class ZReachRepository(context: Context) {
   private val appContext = context.applicationContext
   private val configKey = stringPreferencesKey("zreach_config_json")
-  private val permissionOnboardingShownKey = booleanPreferencesKey("permission_onboarding_shown")
+  private val promptedInstallTimeKey = longPreferencesKey("prompted_first_install_time")
+
+  private val currentInstallTime: Long by lazy {
+    runCatching {
+      val pm = appContext.packageManager
+      val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(appContext.packageName, PackageManager.PackageInfoFlags.of(0))
+      } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(appContext.packageName, 0)
+      }
+      info.firstInstallTime.takeIf { it > 0L } ?: 1L
+    }.getOrDefault(1L)
+  }
 
   val configFlow: Flow<ZReachConfig> = appContext.zReachDataStore.data
     .catch { error ->
@@ -58,12 +71,12 @@ class ZReachRepository(context: Context) {
       if (error is IOException) emit(emptyPreferences()) else throw error
     }
     .map { prefs ->
-      prefs[permissionOnboardingShownKey] ?: false
+      (prefs[promptedInstallTimeKey] ?: -1L) == currentInstallTime
     }
 
   suspend fun markFirstLaunchPermissionPromptShown() {
     appContext.zReachDataStore.edit { prefs ->
-      prefs[permissionOnboardingShownKey] = true
+      prefs[promptedInstallTimeKey] = currentInstallTime
     }
   }
 

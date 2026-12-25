@@ -18,12 +18,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DevicesFold
 import androidx.compose.material.icons.rounded.Mouse
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -32,7 +33,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,13 +58,15 @@ import com.zreach.app.ui.InstalledAppEntry
 import com.zreach.app.ui.SettingsTab
 import com.zreach.app.ui.components.PermissionOnboardingSheet
 import com.zreach.app.ui.components.PillSegmentedTabBar
+import com.zreach.app.ui.components.SettingsSearchSheet
 import com.zreach.app.ui.components.StatusPillBadge
 import com.zreach.app.ui.tabs.FoldSystemTab
 import com.zreach.app.ui.tabs.GesturesTab
 import com.zreach.app.ui.tabs.OverviewTab
 import com.zreach.app.ui.tabs.PadStyleTab
 import com.zreach.app.ui.theme.StatusGood
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.abs
 
 @Composable
 fun ZReachMainScreen(
@@ -94,18 +101,37 @@ fun ZReachMainScreen(
     initialPage = selectedTab.ordinal,
     pageCount = { SettingsTab.entries.size },
   )
-  val scope = rememberCoroutineScope()
+  val currentSelectedTab by rememberUpdatedState(selectedTab)
+  var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
+  var showSearchSheet by remember { mutableStateOf(false) }
 
   LaunchedEffect(selectedTab) {
-    if (pagerState.currentPage != selectedTab.ordinal) {
-      pagerState.animateScrollToPage(selectedTab.ordinal)
+    val target = selectedTab.ordinal
+    if (pagerState.currentPage != target || pagerState.settledPage != target) {
+      programmaticTargetPage = target
+      try {
+        if (abs(pagerState.currentPage - target) > 1) {
+          pagerState.scrollToPage(target)
+        } else {
+          pagerState.animateScrollToPage(target)
+        }
+      } finally {
+        programmaticTargetPage = null
+      }
     }
   }
-  LaunchedEffect(pagerState.currentPage) {
-    val pageTab = SettingsTab.entries[pagerState.currentPage]
-    if (pageTab != selectedTab) {
-      onSelectTab(pageTab)
-    }
+
+  LaunchedEffect(pagerState) {
+    snapshotFlow { pagerState.settledPage }
+      .distinctUntilChanged()
+      .collect { settled ->
+        if (programmaticTargetPage == null) {
+          val settledTab = SettingsTab.entries[settled]
+          if (settledTab != currentSelectedTab) {
+            onSelectTab(settledTab)
+          }
+        }
+      }
   }
 
   val tabIcons = mapOf(
@@ -131,15 +157,13 @@ fun ZReachMainScreen(
         foldDiagnostics = foldDiagnostics,
         onToggleEnabled = { onUpdateConfig { it.copy(enabled = !it.enabled) } },
         onTogglePill = { onServiceCommand(ServiceCommand.ToggleMinimizedPill) },
+        onOpenSearch = { showSearchSheet = true },
       )
 
       // Expressive Pill Segmented Tab Bar
       PillSegmentedTabBar(
         selectedTab = selectedTab,
-        onSelectTab = { tab ->
-          onSelectTab(tab)
-          scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
-        },
+        onSelectTab = onSelectTab,
         icons = tabIcons,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
       )
@@ -147,6 +171,7 @@ fun ZReachMainScreen(
       // Swipeable Tab Content
       HorizontalPager(
         state = pagerState,
+        beyondViewportPageCount = SettingsTab.entries.size - 1,
         modifier = Modifier
           .fillMaxWidth()
           .weight(1f),
@@ -158,10 +183,7 @@ fun ZReachMainScreen(
             foldDiagnostics = foldDiagnostics,
             permissionHealth = permissionHealth,
             onOpenAccessibilitySettings = onOpenAccessibilitySettings,
-            onOpenPermissionsTab = {
-              onSelectTab(SettingsTab.FOLD_SYSTEM)
-              scope.launch { pagerState.animateScrollToPage(SettingsTab.FOLD_SYSTEM.ordinal) }
-            },
+            onOpenPermissionsTab = { onSelectTab(SettingsTab.FOLD_SYSTEM) },
             onSelectActivationMode = { mode -> onUpdateConfig { it.copy(activationMode = mode) } },
             onApplyPreset = onApplyPreset,
             onServiceCommand = onServiceCommand,
@@ -202,6 +224,13 @@ fun ZReachMainScreen(
     }
   }
 
+  if (showSearchSheet) {
+    SettingsSearchSheet(
+      onNavigateToTab = onSelectTab,
+      onDismiss = { showSearchSheet = false },
+    )
+  }
+
   if (shouldShowPermissionOnboarding) {
     PermissionOnboardingSheet(
       permissionHealth = permissionHealth,
@@ -223,6 +252,7 @@ private fun ZReachTopHeader(
   foldDiagnostics: FoldDiagnostics,
   onToggleEnabled: () -> Unit,
   onTogglePill: () -> Unit,
+  onOpenSearch: () -> Unit,
 ) {
   val powerBg by animateColorAsState(
     targetValue = if (config.enabled) {
@@ -246,17 +276,17 @@ private fun ZReachTopHeader(
       .fillMaxWidth()
       .padding(horizontal = 18.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     // Mini round thumb-mouse brand badge
     Surface(
       shape = CircleShape,
       color = MaterialTheme.colorScheme.primaryContainer,
-      modifier = Modifier.size(44.dp),
+      modifier = Modifier.size(42.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
         val accent = Color(config.padAccentColorArgb)
-        Canvas(modifier = Modifier.size(28.dp)) {
+        Canvas(modifier = Modifier.size(26.dp)) {
           val r = size.minDimension * 0.44f
           drawCircle(
             color = accent,
@@ -314,6 +344,24 @@ private fun ZReachTopHeader(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
+    }
+
+    Surface(
+      shape = CircleShape,
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = Modifier
+        .size(38.dp)
+        .clip(CircleShape)
+        .clickable(onClick = onOpenSearch),
+    ) {
+      Box(contentAlignment = Alignment.Center) {
+        Icon(
+          imageVector = Icons.Rounded.Search,
+          contentDescription = "Find Option",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(19.dp),
+        )
+      }
     }
 
     if (runtimeStatus.serviceConnected && config.collapsedPillEnabled && foldDiagnostics.overlayShouldShow) {

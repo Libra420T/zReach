@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun startGuidedAllPermissions() {
-    viewModel.markPermissionPromptSeen()
+    viewModel.openPermissionOnboarding()
     guidedPermissionFlowActive = true
     promptedPermissionSteps.clear()
     advanceGuidedPermissions(forceImmediate = true)
@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
     val health = PermissionHealthChecker.check(this)
     if (health.fullyOptimized) {
       guidedPermissionFlowActive = false
+      viewModel.markPermissionPromptSeen()
       viewModel.refreshPermissions()
       return
     }

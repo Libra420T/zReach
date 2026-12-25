@@ -1,7 +1,12 @@
 package com.zreach.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.zreach.app.model.FoldDiagnostics
@@ -20,9 +25,10 @@ class ZReachMainScreenTest {
   val composeTestRule = createComposeRule()
 
   @Test
-  fun rendersPillTabsAndSwitchesTabs() {
-    var selectedTab = SettingsTab.OVERVIEW
+  fun clickingFoldAndSystemFromOverview_jumpsDirectlyWithoutLandingOnGestures() {
+    var observedTab = SettingsTab.OVERVIEW
     composeTestRule.setContent {
+      var selectedTab by remember { mutableStateOf(SettingsTab.OVERVIEW) }
       ZReachTheme(dynamicColor = false) {
         ZReachMainScreen(
           config = ZReachConfig(),
@@ -32,7 +38,10 @@ class ZReachMainScreenTest {
           shouldShowPermissionOnboarding = false,
           installedApps = emptyList(),
           selectedTab = selectedTab,
-          onSelectTab = { selectedTab = it },
+          onSelectTab = {
+            selectedTab = it
+            observedTab = it
+          },
           onUpdateConfig = {},
           onApplyPreset = {},
           onApplyPositionPreset = {},
@@ -55,8 +64,13 @@ class ZReachMainScreenTest {
     }
 
     composeTestRule.onNodeWithText("zReach").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Pad & Style").performClick()
-    assertEquals(SettingsTab.PAD_STYLE, selectedTab)
+    composeTestRule.onNodeWithText("Fold & System").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(SettingsTab.FOLD_SYSTEM, observedTab)
+    composeTestRule.onNodeWithText("Permissions & Samsung Setup").assertIsDisplayed()
+
+    composeTestRule.onNodeWithContentDescription("Find Option").performClick()
+    composeTestRule.onNodeWithText("Find Any Option").assertIsDisplayed()
   }
 
   @Test
@@ -100,5 +114,6 @@ class ZReachMainScreenTest {
 
     composeTestRule.onNodeWithText("Allow zReach Permissions").assertIsDisplayed()
     composeTestRule.onNodeWithText("Allow All Permissions (4 remaining)").assertIsDisplayed()
+    composeTestRule.onNodeWithText("0/4").assertIsDisplayed()
   }
 }

@@ -1,5 +1,6 @@
 package com.zreach.app.ui.tabs
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -7,18 +8,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zreach.app.model.AccelerationCurve
@@ -34,7 +44,10 @@ import com.zreach.app.ui.components.ExpressiveSettingCard
 import com.zreach.app.ui.components.PillChoiceGroup
 import com.zreach.app.ui.components.PillSwitchRow
 import com.zreach.app.ui.components.SliderWithPillBadge
+import com.zreach.app.ui.components.StatusPillBadge
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun PadStyleTab(
@@ -53,6 +66,8 @@ fun PadStyleTab(
         .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomClearance),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+      LiveLookPreviewBanner(config = config)
+
       if (isWide) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -84,6 +99,161 @@ fun PadStyleTab(
 }
 
 @Composable
+private fun LiveLookPreviewBanner(config: ZReachConfig) {
+  ExpressiveSettingCard(
+    title = "Live Look & Feel Preview",
+    subtitle = "${config.padVisualStyle.label} • ${config.cursorStyle.label} • ${config.padDiameterDp.roundToInt()} dp",
+    icon = Icons.Rounded.Visibility,
+    trailingBadge = {
+      StatusPillBadge(
+        text = "${(config.padActiveOpacity * 100).roundToInt()}% / ${(config.cursorOpacity * 100).roundToInt()}%",
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+      )
+    },
+  ) {
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly,
+      ) {
+        // Miniature circular thumb pad preview
+        Canvas(modifier = Modifier.size(84.dp)) {
+          val cx = size.width * 0.5f
+          val cy = size.height * 0.5f
+          val r = size.minDimension * 0.36f
+          val padFill = Color(config.padFillColorArgb)
+          val padAccent = Color(config.padAccentColorArgb)
+          val alpha = config.padActiveOpacity
+
+          val fillAlpha = when (config.padVisualStyle) {
+            PadVisualStyle.MINIMAL_OUTLINE -> 0.24f * alpha
+            else -> 0.86f * alpha
+          }
+          drawCircle(color = padFill.copy(alpha = fillAlpha), radius = r, center = Offset(cx, cy))
+
+          if (config.padVisualStyle == PadVisualStyle.NEON_GLOW) {
+            drawCircle(
+              color = padAccent.copy(alpha = 0.38f * alpha),
+              radius = r,
+              center = Offset(cx, cy),
+              style = Stroke(width = 4.dp.toPx()),
+            )
+          }
+          if (config.rimScrollEnabled) {
+            drawCircle(
+              color = padAccent.copy(alpha = 0.38f),
+              radius = r * 0.84f,
+              center = Offset(cx, cy),
+              style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))),
+            )
+          }
+          if (config.padShowCrosshair) {
+            drawCircle(padAccent.copy(alpha = 0.28f), radius = r * 0.42f, center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
+            val len = r * 0.24f
+            drawLine(padAccent.copy(alpha = 0.28f), Offset(cx - len, cy), Offset(cx + len, cy), 1.dp.toPx())
+            drawLine(padAccent.copy(alpha = 0.28f), Offset(cx, cy - len), Offset(cx, cy + len), 1.dp.toPx())
+          }
+          drawCircle(color = padAccent.copy(alpha = alpha), radius = r, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
+
+          if (config.padShowOrbitButtons) {
+            val orbitR = r + 7.dp.toPx()
+            listOf(-122.0, 180.0, 122.0).forEach { deg ->
+              val rad = Math.toRadians(deg)
+              val ox = cx + (cos(rad) * orbitR).toFloat()
+              val oy = cy + (sin(rad) * orbitR).toFloat()
+              drawCircle(color = padFill.copy(alpha = 0.9f), radius = 5.dp.toPx(), center = Offset(ox, oy))
+              drawCircle(color = padAccent, radius = 5.dp.toPx(), center = Offset(ox, oy), style = Stroke(1.2.dp.toPx()))
+            }
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            text = "Cursor Preview",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+          )
+          Text(
+            text = "${config.cursorStyle.label} • ${config.cursorSizeDp.roundToInt()} dp",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = "Speed ${"%.2f".format(config.cursorSpeed)}x (${config.accelerationCurve.label})",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+
+        // Miniature cursor preview
+        Canvas(modifier = Modifier.size(64.dp)) {
+          val cx = size.width * 0.42f
+          val cy = size.height * 0.34f
+          val cFill = Color(config.cursorColorArgb).copy(alpha = config.cursorOpacity)
+          val cOutline = Color(config.cursorOutlineColorArgb).copy(alpha = config.cursorOpacity)
+          val s = (config.cursorSizeDp * 0.95f).coerceIn(18f, 38f).dp.toPx()
+
+          when (config.cursorStyle) {
+            CursorStyle.POINTER_ARROW -> {
+              val h = s * 0.92f
+              val w = s * 0.66f
+              val p = Path().apply {
+                moveTo(cx, cy)
+                lineTo(cx, cy + h)
+                lineTo(cx + w * 0.36f, cy + h * 0.74f)
+                lineTo(cx + w * 0.62f, cy + h * 1.05f)
+                lineTo(cx + w * 0.80f, cy + h * 0.95f)
+                lineTo(cx + w * 0.54f, cy + h * 0.65f)
+                lineTo(cx + w, cy + h * 0.62f)
+                close()
+              }
+              drawPath(p, color = cFill)
+              drawPath(p, color = cOutline, style = Stroke(width = 1.8.dp.toPx()))
+            }
+
+            CursorStyle.PRECISION_RING -> {
+              val center = Offset(size.width * 0.5f, size.height * 0.5f)
+              drawCircle(cOutline, radius = s * 0.4f, center = center, style = Stroke(3.6.dp.toPx()))
+              drawCircle(cFill, radius = s * 0.4f, center = center, style = Stroke(2.dp.toPx()))
+              drawCircle(cFill, radius = s * 0.12f, center = center)
+            }
+
+            CursorStyle.CROSSHAIR -> {
+              val center = Offset(size.width * 0.5f, size.height * 0.5f)
+              val cr = s * 0.44f
+              val g = s * 0.14f
+              drawLine(cOutline, Offset(center.x - cr, center.y), Offset(center.x - g, center.y), 3.4.dp.toPx())
+              drawLine(cOutline, Offset(center.x + g, center.y), Offset(center.x + cr, center.y), 3.4.dp.toPx())
+              drawLine(cOutline, Offset(center.x, center.y - cr), Offset(center.x, center.y - g), 3.4.dp.toPx())
+              drawLine(cOutline, Offset(center.x, center.y + g), Offset(center.x, center.y + cr), 3.4.dp.toPx())
+              drawLine(cFill, Offset(center.x - cr, center.y), Offset(center.x - g, center.y), 2.dp.toPx())
+              drawLine(cFill, Offset(center.x + g, center.y), Offset(center.x + cr, center.y), 2.dp.toPx())
+              drawLine(cFill, Offset(center.x, center.y - cr), Offset(center.x, center.y - g), 2.dp.toPx())
+              drawLine(cFill, Offset(center.x, center.y + g), Offset(center.x, center.y + cr), 2.dp.toPx())
+            }
+
+            CursorStyle.MINIMAL_DOT -> {
+              val center = Offset(size.width * 0.5f, size.height * 0.5f)
+              drawCircle(cFill, radius = s * 0.25f, center = center)
+              drawCircle(cOutline, radius = s * 0.25f, center = center, style = Stroke(1.8.dp.toPx()))
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
 private fun PositionCard(
   config: ZReachConfig,
   onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
@@ -105,6 +275,7 @@ private fun PositionCard(
       valueText = "${(config.padXPct * 100).roundToInt()}%",
       value = config.padXPct,
       valueRange = 0.08f..0.92f,
+      stepSize = 0.02f,
       valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { x ->
         onUpdateConfig { it.copy(padXPct = x, padPositionPreset = PadPositionPreset.CUSTOM) }
@@ -115,6 +286,7 @@ private fun PositionCard(
       valueText = "${(config.padYPct * 100).roundToInt()}%",
       value = config.padYPct,
       valueRange = 0.12f..0.90f,
+      stepSize = 0.02f,
       valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { y ->
         onUpdateConfig { it.copy(padYPct = y, padPositionPreset = PadPositionPreset.CUSTOM) }
@@ -125,6 +297,7 @@ private fun PositionCard(
       valueText = "${config.padEdgeMarginDp.roundToInt()} dp",
       value = config.padEdgeMarginDp,
       valueRange = 0f..40f,
+      stepSize = 2f,
       valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { margin -> onUpdateConfig { it.copy(padEdgeMarginDp = margin) } },
     )
@@ -179,11 +352,25 @@ private fun SizeSensitivityCard(
     subtitle = "Tune pad diameter and pointer reach across the 8\" display",
     icon = Icons.Rounded.AspectRatio,
   ) {
+    val sizeQuickPicks = listOf(132f, 164f, 204f)
+    PillChoiceGroup(
+      options = sizeQuickPicks,
+      selected = sizeQuickPicks.firstOrNull { kotlin.math.abs(it - config.padDiameterDp) < 2f } ?: -1f,
+      labelProvider = { dp ->
+        when (dp.roundToInt()) {
+          132 -> "Compact (132 dp)"
+          164 -> "Balanced (164 dp)"
+          else -> "Large (204 dp)"
+        }
+      },
+      onSelect = { d -> onUpdateConfig { it.copy(padDiameterDp = d) } },
+    )
     SliderWithPillBadge(
       title = "Thumb Pad Diameter",
       valueText = "${config.padDiameterDp.roundToInt()} dp",
       value = config.padDiameterDp,
       valueRange = 96f..260f,
+      stepSize = 4f,
       valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { d -> onUpdateConfig { it.copy(padDiameterDp = d) } },
     )
@@ -192,6 +379,7 @@ private fun SizeSensitivityCard(
       valueText = "${config.cursorSizeDp.roundToInt()} dp",
       value = config.cursorSizeDp,
       valueRange = 14f..56f,
+      stepSize = 2f,
       valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { s -> onUpdateConfig { it.copy(cursorSizeDp = s) } },
     )
@@ -200,6 +388,7 @@ private fun SizeSensitivityCard(
       valueText = "${"%.2f".format(config.cursorSpeed)}x",
       value = config.cursorSpeed,
       valueRange = 0.5f..4.5f,
+      stepSize = 0.10f,
       valueFormatter = { "${"%.2f".format(it)}x" },
       onValueChange = { speed -> onUpdateConfig { it.copy(cursorSpeed = speed) } },
     )
@@ -213,6 +402,7 @@ private fun SizeSensitivityCard(
       options = AccelerationCurve.entries,
       selected = config.accelerationCurve,
       labelProvider = { it.label },
+      selectedDescription = config.accelerationCurve.description,
       onSelect = { curve -> onUpdateConfig { it.copy(accelerationCurve = curve) } },
     )
     SliderWithPillBadge(
@@ -221,6 +411,7 @@ private fun SizeSensitivityCard(
       valueText = "${config.tapSlopDp.roundToInt()} dp",
       value = config.tapSlopDp,
       valueRange = 2f..18f,
+      stepSize = 1f,
       valueFormatter = { "${it.roundToInt()} dp" },
       onValueChange = { slop -> onUpdateConfig { it.copy(tapSlopDp = slop) } },
     )
@@ -236,6 +427,7 @@ private fun SizeSensitivityCard(
         valueText = "${"%.2f".format(config.edgeGlideSpeed)}x",
         value = config.edgeGlideSpeed,
         valueRange = 0.4f..2.6f,
+        stepSize = 0.10f,
         valueFormatter = { "${"%.2f".format(it)}x" },
         onValueChange = { spd -> onUpdateConfig { it.copy(edgeGlideSpeed = spd) } },
       )
@@ -258,6 +450,7 @@ private fun OpacityFadeCard(
       valueText = "${(config.padActiveOpacity * 100).roundToInt()}%",
       value = config.padActiveOpacity,
       valueRange = 0.15f..1.0f,
+      stepSize = 0.05f,
       valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { op -> onUpdateConfig { it.copy(padActiveOpacity = op) } },
     )
@@ -266,14 +459,23 @@ private fun OpacityFadeCard(
       valueText = "${(config.padIdleOpacity * 100).roundToInt()}%",
       value = config.padIdleOpacity,
       valueRange = 0.05f..0.95f,
+      stepSize = 0.05f,
       valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { op -> onUpdateConfig { it.copy(padIdleOpacity = op) } },
     )
+    if (config.padIdleOpacity > config.padActiveOpacity) {
+      Text(
+        text = "Tip: set Idle Dimmed Opacity lower than Active Pad Opacity so the pad fades gently while resting.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.primary,
+      )
+    }
     SliderWithPillBadge(
       title = "Cursor Opacity",
       valueText = "${(config.cursorOpacity * 100).roundToInt()}%",
       value = config.cursorOpacity,
       valueRange = 0.25f..1.0f,
+      stepSize = 0.05f,
       valueFormatter = { "${(it * 100).roundToInt()}%" },
       onValueChange = { op -> onUpdateConfig { it.copy(cursorOpacity = op) } },
     )
@@ -319,6 +521,7 @@ private fun ColorsAndStyleCard(
       options = PadVisualStyle.entries,
       selected = config.padVisualStyle,
       labelProvider = { it.label },
+      selectedDescription = config.padVisualStyle.description,
       onSelect = { style -> onUpdateConfig { it.copy(padVisualStyle = style) } },
     )
 

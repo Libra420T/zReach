@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,13 +27,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -48,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,65 +85,86 @@ fun PillSegmentedTabBar(
   icons: Map<SettingsTab, ImageVector>,
   modifier: Modifier = Modifier,
 ) {
+  val scrollState = rememberScrollState()
+  val tabs = SettingsTab.entries
+
+  LaunchedEffect(selectedTab, scrollState.maxValue) {
+    if (scrollState.maxValue > 0 && tabs.size > 1) {
+      val targetScroll = (scrollState.maxValue * selectedTab.ordinal.toFloat() / (tabs.size - 1)).roundToInt()
+      scrollState.animateScrollTo(targetScroll)
+    }
+  }
+
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = CircleShape,
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     tonalElevation = 2.dp,
   ) {
-    Row(
-      modifier = Modifier
-        .horizontalScroll(rememberScrollState())
-        .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      SettingsTab.entries.forEach { tab ->
-        val selected = tab == selectedTab
-        val containerColor by animateColorAsState(
-          targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary
-          } else {
-            Color.Transparent
-          },
-          label = "tabContainer",
-        )
-        val contentColor by animateColorAsState(
-          targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimary
-          } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-          },
-          label = "tabContent",
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+      val useEqualWidth = maxWidth >= 500.dp
+      Row(
+        modifier = if (useEqualWidth) {
+          Modifier
+            .fillMaxWidth()
+            .padding(4.dp)
+        } else {
+          Modifier
+            .fillMaxWidth()
+            .horizontalScroll(scrollState)
+            .padding(4.dp)
+        },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        tabs.forEach { tab ->
+          val selected = tab == selectedTab
+          val containerColor by animateColorAsState(
+            targetValue = if (selected) {
+              MaterialTheme.colorScheme.primary
+            } else {
+              Color.Transparent
+            },
+            label = "tabContainer",
+          )
+          val contentColor by animateColorAsState(
+            targetValue = if (selected) {
+              MaterialTheme.colorScheme.onPrimary
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            label = "tabContent",
+          )
 
-        Surface(
-          shape = CircleShape,
-          color = containerColor,
-          modifier = Modifier
-            .clip(CircleShape)
-            .clickable { onSelectTab(tab) },
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          Surface(
+            shape = CircleShape,
+            color = containerColor,
+            modifier = (if (useEqualWidth) Modifier.weight(1f) else Modifier)
+              .clip(CircleShape)
+              .clickable { onSelectTab(tab) },
           ) {
-            icons[tab]?.let { icon ->
-              Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(18.dp),
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            ) {
+              icons[tab]?.let { icon ->
+                Icon(
+                  imageVector = icon,
+                  contentDescription = null,
+                  tint = contentColor,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+              Text(
+                text = tab.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
-            Text(
-              text = tab.label,
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-              color = contentColor,
-              maxLines = 1,
-            )
           }
         }
       }
@@ -296,6 +325,7 @@ fun SliderWithPillBadge(
   onValueChange: (Float) -> Unit,
   subtitle: String? = null,
   steps: Int = 0,
+  stepSize: Float? = null,
   valueFormatter: ((Float) -> String)? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -337,17 +367,68 @@ fun SliderWithPillBadge(
             )
           }
         }
-        Surface(
-          shape = CircleShape,
-          color = MaterialTheme.colorScheme.secondaryContainer,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Text(
-            text = badgeLabel,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-          )
+          if (stepSize != null) {
+            Surface(
+              shape = CircleShape,
+              color = MaterialTheme.colorScheme.surfaceContainerHighest,
+              modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable {
+                  val stepped = (value - stepSize).coerceIn(valueRange.start, valueRange.endInclusive)
+                  draftValue = stepped
+                  onValueChange(stepped)
+                },
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Rounded.Remove,
+                  contentDescription = "Decrease $title",
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+            }
+          }
+          Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+          ) {
+            Text(
+              text = badgeLabel,
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+          }
+          if (stepSize != null) {
+            Surface(
+              shape = CircleShape,
+              color = MaterialTheme.colorScheme.surfaceContainerHighest,
+              modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable {
+                  val stepped = (value + stepSize).coerceIn(valueRange.start, valueRange.endInclusive)
+                  draftValue = stepped
+                  onValueChange(stepped)
+                },
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Rounded.Add,
+                  contentDescription = "Increase $title",
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+            }
+          }
         }
       }
       Slider(
@@ -382,65 +463,78 @@ fun <T> PillChoiceGroup(
   labelProvider: (T) -> String,
   onSelect: (T) -> Unit,
   modifier: Modifier = Modifier,
+  selectedDescription: String? = null,
 ) {
-  FlowRow(
+  Column(
     modifier = modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    options.forEach { option ->
-      val isSelected = option == selected
-      val bg by animateColorAsState(
-        targetValue = if (isSelected) {
-          MaterialTheme.colorScheme.primaryContainer
-        } else {
-          MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        label = "pillBg",
-      )
-      val fg by animateColorAsState(
-        targetValue = if (isSelected) {
-          MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-          MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        label = "pillFg",
-      )
-      Surface(
-        shape = CircleShape,
-        color = bg,
-        border = if (isSelected) {
-          BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-        } else {
-          BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-        },
-        modifier = Modifier
-          .clip(CircleShape)
-          .clickable { onSelect(option) },
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+    FlowRow(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      options.forEach { option ->
+        val isSelected = option == selected
+        val bg by animateColorAsState(
+          targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+          } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+          },
+          label = "pillBg",
+        )
+        val fg by animateColorAsState(
+          targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+          } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+          },
+          label = "pillFg",
+        )
+        Surface(
+          shape = CircleShape,
+          color = bg,
+          border = if (isSelected) {
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+          } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+          },
+          modifier = Modifier
+            .clip(CircleShape)
+            .clickable { onSelect(option) },
         ) {
-          if (isSelected) {
-            Icon(
-              imageVector = Icons.Rounded.Check,
-              contentDescription = null,
-              tint = fg,
-              modifier = Modifier.size(15.dp),
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            if (isSelected) {
+              Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(15.dp),
+              )
+            }
+            Text(
+              text = labelProvider(option),
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+              color = fg,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
-          Text(
-            text = labelProvider(option),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
         }
       }
+    }
+    if (!selectedDescription.isNullOrBlank()) {
+      Text(
+        text = selectedDescription,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }
@@ -522,7 +616,7 @@ fun ActionSelectorPillRow(
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionPickerBottomSheet(
   title: String,
@@ -531,6 +625,8 @@ fun ActionPickerBottomSheet(
   onDismiss: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  var query by remember { mutableStateOf("") }
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
@@ -539,68 +635,118 @@ fun ActionPickerBottomSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp)
-        .padding(bottom = 28.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
+        .padding(bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(
         text = title,
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
       )
-      ActionCategory.entries.forEach { category ->
-        val actions = PadAction.entries.filter { it.category == category }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = category.label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-          )
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            actions.forEach { action ->
-              val selected = action == selectedAction
-              Surface(
-                shape = CircleShape,
-                color = if (selected) {
-                  MaterialTheme.colorScheme.primary
-                } else {
-                  MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                border = if (selected) null else BorderStroke(
-                  1.dp,
-                  MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                ),
-                modifier = Modifier
-                  .clip(CircleShape)
-                  .clickable { onSelect(action) },
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+      OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = { Text("Search actions (click, scroll, back, screenshot...)") },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        trailingIcon = {
+          if (query.isNotEmpty()) {
+            Surface(
+              shape = CircleShape,
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable { query = "" },
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+              }
+            }
+          }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 430.dp)
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        ActionCategory.entries.forEach { category ->
+          val actions = PadAction.entries.filter { act ->
+            act.category == category && (
+              query.isBlank() ||
+                act.label.contains(query, ignoreCase = true) ||
+                act.shortLabel.contains(query, ignoreCase = true) ||
+                act.description.contains(query, ignoreCase = true)
+              )
+          }
+          if (actions.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text(
+                text = category.label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+              )
+              actions.forEach { action ->
+                val selected = action == selectedAction
+                Surface(
+                  shape = RoundedCornerShape(20.dp),
+                  color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                  } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                  },
+                  border = if (selected) {
+                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                  } else {
+                    null
+                  },
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable { onSelect(action) },
                 ) {
-                  if (selected) {
-                    Icon(
-                      imageVector = Icons.Rounded.Check,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.onPrimary,
-                      modifier = Modifier.size(16.dp),
-                    )
+                  Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = action.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) {
+                          MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                          MaterialTheme.colorScheme.onSurface
+                        },
+                      )
+                      Text(
+                        text = action.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (selected) {
+                          MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        } else {
+                          MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                      )
+                    }
+                    if (selected) {
+                      Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                      )
+                    }
                   }
-                  Text(
-                    text = action.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) {
-                      MaterialTheme.colorScheme.onPrimary
-                    } else {
-                      MaterialTheme.colorScheme.onSurface
-                    },
-                  )
                 }
               }
             }
@@ -912,6 +1058,19 @@ fun PermissionOnboardingSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+        StatusPillBadge(
+          text = "${4 - missingCount}/4",
+          containerColor = if (permissionHealth.fullyOptimized) {
+            StatusGood.copy(alpha = 0.18f)
+          } else {
+            MaterialTheme.colorScheme.secondaryContainer
+          },
+          contentColor = if (permissionHealth.fullyOptimized) {
+            StatusGood
+          } else {
+            MaterialTheme.colorScheme.onSecondaryContainer
+          },
+        )
       }
 
       PermissionSheetRow(
@@ -1066,4 +1225,150 @@ private fun PermissionSheetRow(
     }
   }
 }
+
+private data class SettingDirectoryItem(
+  val title: String,
+  val summary: String,
+  val tab: SettingsTab,
+  val keywords: String,
+)
+
+private val zReachSettingsDirectory = listOf(
+  SettingDirectoryItem("Fold Activation Mode", "Unfolded Only, Flat Unfolded, Always Active, or Manual", SettingsTab.OVERVIEW, "fold activation unfolded flat always manual"),
+  SettingDirectoryItem("Quick Fold Profiles", "1-tap presets for Right Thumb, Left-Handed, Stealth, Neon, Tabletop", SettingsTab.OVERVIEW, "preset profile stealth neon left hand"),
+  SettingDirectoryItem("Live Interactive Playground", "Test pointer steering, clicking, and smooth scrolling safely in-app", SettingsTab.OVERVIEW, "sandbox playground test preview"),
+  SettingDirectoryItem("Pad Position & Snapping", "Presets, X/Y sliders, edge margin, lock position, landscape memory", SettingsTab.PAD_STYLE, "position left right top bottom edge margin lock snap landscape"),
+  SettingDirectoryItem("Collapsible Edge Pill Handle", "Minimize pad into an edge handle & pick Left/Right dock edge", SettingsTab.PAD_STYLE, "pill collapse minimize edge handle"),
+  SettingDirectoryItem("Pad Size & Cursor Speed", "Pad diameter, cursor size, speed, acceleration curve, tap deadzone", SettingsTab.PAD_STYLE, "diameter size speed sensitivity acceleration deadzone slop"),
+  SettingDirectoryItem("Rim Continuous Glide", "Hold thumb near the outer ring to glide across wide screens", SettingsTab.PAD_STYLE, "rim glide continuous edge"),
+  SettingDirectoryItem("Opacity & Idle Auto-Fade", "Active pad opacity, idle dimmed opacity, cursor opacity, timeout, auto-hide", SettingsTab.PAD_STYLE, "opacity fade idle transparent dim hide cursor timeout"),
+  SettingDirectoryItem("Colors, Visual Styles & Orbit Pills", "Pad fill, accent, cursor color, outline, crosshair, 3 orbit quick pills", SettingsTab.PAD_STYLE, "color swatch green blue cyan crosshair orbit pill style"),
+  SettingDirectoryItem("Single Tap (Click)", "Action on tap & instant single-tap response toggle", SettingsTab.GESTURES, "tap click single instant"),
+  SettingDirectoryItem("Double Tap & Drag", "Double-click action, detection window ms, double-tap & hold to drag", SettingsTab.GESTURES, "double click tap drag hold window"),
+  SettingDirectoryItem("Tap & Hold (Long Press)", "Long press action and hold trigger delay ms", SettingsTab.GESTURES, "long press hold radial menu drag lock delay"),
+  SettingDirectoryItem("Scroll Mode, Rim Scroll & Haptics", "Outer rim scroll, scroll speed, natural scroll direction, vibration strength", SettingsTab.GESTURES, "scroll rim speed natural direction haptic vibration"),
+  SettingDirectoryItem("Permissions & Restricted Guide", "Accessibility Service, Display Over Other Apps, Battery, Notifications", SettingsTab.FOLD_SYSTEM, "permission accessibility overlay battery notification sideload"),
+  SettingDirectoryItem("Overlay Window Engine", "Auto (Smart), Accessibility Layer, App Overlay & live attach status", SettingsTab.FOLD_SYSTEM, "overlay window engine auto smart accessibility layer attach"),
+  SettingDirectoryItem("Fold Threshold, Keyboard & Exclusions", "Min unfolded dp threshold, landscape toggle, keyboard move/collapse, excluded apps", SettingsTab.FOLD_SYSTEM, "threshold width dp keyboard exclude pause apps gaming"),
+  SettingDirectoryItem("Theme, JSON Backup & Reset", "System/Dark/Light theme, Material You dynamic colors, Export/Import JSON, Reset", SettingsTab.FOLD_SYSTEM, "theme dark light dynamic colors export import backup reset"),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSearchSheet(
+  onNavigateToTab: (SettingsTab) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  var query by remember { mutableStateOf("") }
+  val matches = remember(query) {
+    if (query.isBlank()) zReachSettingsDirectory
+    else zReachSettingsDirectory.filter { item ->
+      item.title.contains(query, ignoreCase = true) ||
+        item.summary.contains(query, ignoreCase = true) ||
+        item.keywords.contains(query, ignoreCase = true) ||
+        item.tab.label.contains(query, ignoreCase = true)
+    }
+  }
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .padding(bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text(
+        text = "Find Any Option",
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+      )
+      OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = { Text("Type opacity, scroll, color, double tap, battery...") },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        trailingIcon = {
+          if (query.isNotEmpty()) {
+            Surface(
+              shape = CircleShape,
+              color = MaterialTheme.colorScheme.surfaceContainerHigh,
+              modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .clickable { query = "" },
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+              }
+            }
+          }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 420.dp)
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (matches.isEmpty()) {
+          Text(
+            text = "No matching setting found for \"$query\".",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 12.dp),
+          )
+        } else {
+          matches.forEach { item ->
+            Surface(
+              shape = RoundedCornerShape(20.dp),
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable {
+                  onNavigateToTab(item.tab)
+                  onDismiss()
+                },
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Text(
+                    text = item.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                StatusPillBadge(
+                  text = item.tab.label,
+                  containerColor = MaterialTheme.colorScheme.primaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 
