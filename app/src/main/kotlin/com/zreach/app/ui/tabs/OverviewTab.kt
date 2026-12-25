@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -138,8 +139,9 @@ fun OverviewTab(
                   contentDescription = null,
                   modifier = Modifier.size(18.dp),
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                  text = "  Enable zReach",
+                  text = "Enable zReach",
                   fontWeight = FontWeight.SemiBold,
                 )
               }
@@ -189,7 +191,8 @@ fun OverviewTab(
               shape = CircleShape,
             ) {
               Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-              Text("  Retry")
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Retry")
             }
           }
         }
@@ -373,28 +376,32 @@ private fun FoldTelemetryCard(
             contentDescription = null,
             modifier = Modifier.size(16.dp),
           )
-          Text(if (runtimeStatus.manualPaused) "  Resume" else "  Pause")
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(if (runtimeStatus.manualPaused) "Resume" else "Pause")
         }
         FilledTonalButton(
           onClick = { onServiceCommand(ServiceCommand.EnterRepositionMode) },
           shape = CircleShape,
         ) {
           Icon(Icons.Rounded.OpenWith, contentDescription = null, modifier = Modifier.size(16.dp))
-          Text("  Move Pad")
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Move Pad")
         }
         FilledTonalButton(
           onClick = { onServiceCommand(ServiceCommand.ToggleMinimizedPill) },
           shape = CircleShape,
         ) {
           Icon(Icons.Rounded.VerticalAlignBottom, contentDescription = null, modifier = Modifier.size(16.dp))
-          Text(if (runtimeStatus.minimizedToPill) "  Expand" else "  Pill Mode")
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(if (runtimeStatus.minimizedToPill) "Expand" else "Pill Mode")
         }
         FilledTonalButton(
           onClick = { onServiceCommand(ServiceCommand.CenterCursor) },
           shape = CircleShape,
         ) {
           Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
-          Text("  Center")
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Center")
         }
       }
     }

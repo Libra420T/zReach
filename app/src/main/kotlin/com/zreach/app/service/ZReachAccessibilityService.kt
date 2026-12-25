@@ -138,7 +138,11 @@ class ZReachAccessibilityService : AccessibilityService() {
           ServiceCommand.ToggleMinimizedPill -> overlayManager.toggleMinimized()
           ServiceCommand.EnterRepositionMode -> overlayManager.enterRepositionMode()
           ServiceCommand.CenterCursor -> overlayManager.centerCursor()
-          ServiceCommand.ReattachOverlay -> overlayManager.reattach()
+          ServiceCommand.ReattachOverlay -> {
+            overlayManager.hide()
+            foldMonitor.refresh()
+            evaluateAndApplyVisibility()
+          }
         }
       }
     }

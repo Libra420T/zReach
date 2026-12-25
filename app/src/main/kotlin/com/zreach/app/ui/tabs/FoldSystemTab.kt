@@ -6,12 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zreach.app.BuildConfig
 import com.zreach.app.data.ServiceCommand
@@ -140,6 +144,7 @@ fun FoldSystemTab(
             OverlayEngineCard(
               config = config,
               runtimeStatus = runtimeStatus,
+              foldDiagnostics = foldDiagnostics,
               onUpdateConfig = onUpdateConfig,
               onServiceCommand = onServiceCommand,
             )
@@ -183,6 +188,7 @@ fun FoldSystemTab(
         OverlayEngineCard(
           config = config,
           runtimeStatus = runtimeStatus,
+          foldDiagnostics = foldDiagnostics,
           onUpdateConfig = onUpdateConfig,
           onServiceCommand = onServiceCommand,
         )
@@ -285,13 +291,20 @@ private fun DeviceIdentityCard(
     FilledTonalButton(
       onClick = {
         onAutoTuneForDevice()
-        tunedBanner = "Applied optimal pad size, cursor speed & threshold for ${identity.brandDisplay} ${effectiveFormFactor.shortLabel}"
+        tunedBanner = "Calibrated pad size, cursor speed & threshold for ${identity.brandDisplay} ${effectiveFormFactor.shortLabel}"
       },
       shape = CircleShape,
+      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-      Text("  Auto-Tune Pad for ${identity.brandDisplay} ${effectiveFormFactor.shortLabel}")
+      Spacer(modifier = Modifier.width(8.dp))
+      Text(
+        text = "Auto-Tune: ${identity.brandDisplay} ${effectiveFormFactor.shortLabel}",
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        fontWeight = FontWeight.SemiBold,
+      )
     }
 
     if (!tunedBanner.isNullOrBlank()) {
@@ -308,17 +321,23 @@ private fun DeviceIdentityCard(
 private fun OverlayEngineCard(
   config: ZReachConfig,
   runtimeStatus: ServiceRuntimeStatus,
+  foldDiagnostics: FoldDiagnostics,
   onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
   onServiceCommand: (ServiceCommand) -> Unit,
 ) {
+  val inStandby = runtimeStatus.serviceConnected &&
+    !runtimeStatus.overlayVisible &&
+    !foldDiagnostics.overlayShouldShow
+
   ExpressiveSettingCard(
     title = "Overlay Window Engine",
     subtitle = "Select how the floating thumb pad renders across Android devices & split screens",
     icon = Icons.Rounded.Layers,
     trailingBadge = {
       val (bg, fg, label) = when {
-        !runtimeStatus.serviceConnected -> Triple(StatusWarn.copy(alpha = 0.2f), StatusWarn, "Disconnected")
+        !runtimeStatus.serviceConnected -> Triple(StatusWarn.copy(alpha = 0.2f), StatusWarn, "Service Off")
         runtimeStatus.overlayVisible -> Triple(StatusGood.copy(alpha = 0.2f), StatusGood, runtimeStatus.activeOverlayType)
+        inStandby -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, "Standby")
         else -> Triple(StatusAlert.copy(alpha = 0.2f), StatusAlert, "Not Attached")
       }
       StatusPillBadge(text = label, containerColor = bg, contentColor = fg)
@@ -334,11 +353,20 @@ private fun OverlayEngineCard(
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         Text(
-          text = "Pad Window: ${if (runtimeStatus.padAttached) "Attached ✓" else "Not attached"}  •  Cursor: ${if (runtimeStatus.cursorAttached) "Attached ✓" else "Not attached"}",
+          text = when {
+            !runtimeStatus.serviceConnected ->
+              "Accessibility Service disabled • Enable zReach above to attach overlay"
+            runtimeStatus.overlayVisible ->
+              "Pad Window: ${if (runtimeStatus.padAttached) "Attached ✓" else "Not attached"}  •  Cursor: ${if (runtimeStatus.cursorAttached) "Attached ✓" else "Not attached"}"
+            inStandby ->
+              "Standby (${foldDiagnostics.reason}) • Selected: ${config.overlayWindowMode.label}"
+            else ->
+              "Pad Window: ${if (runtimeStatus.padAttached) "Attached ✓" else "Not attached"}  •  Cursor: ${if (runtimeStatus.cursorAttached) "Attached ✓" else "Not attached"}"
+          },
           style = MaterialTheme.typography.bodySmall,
           fontWeight = FontWeight.Medium,
         )
-        if (!runtimeStatus.overlayError.isNullOrBlank()) {
+        if (!runtimeStatus.overlayError.isNullOrBlank() && !inStandby) {
           Text(
             text = "Last error: ${runtimeStatus.overlayError}",
             style = MaterialTheme.typography.bodySmall,
@@ -367,7 +395,8 @@ private fun OverlayEngineCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text("  Re-attach Floating Overlay")
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(if (inStandby) "Refresh Overlay State" else "Re-attach Floating Overlay")
       }
     }
   }
@@ -404,7 +433,8 @@ private fun PermissionsCard(
         modifier = Modifier.fillMaxWidth(),
       ) {
         Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text("  Allow All Missing Permissions", fontWeight = FontWeight.SemiBold)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Allow All Missing Permissions", fontWeight = FontWeight.SemiBold)
       }
     }
 
@@ -800,7 +830,8 @@ private fun ThemeAndBackupCard(
         modifier = Modifier.weight(1f),
       ) {
         Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text("  Export")
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Export")
       }
       FilledTonalButton(
         onClick = {
@@ -813,7 +844,8 @@ private fun ThemeAndBackupCard(
         modifier = Modifier.weight(1f),
       ) {
         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text("  Import")
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Import")
       }
     }
 
@@ -829,8 +861,9 @@ private fun ThemeAndBackupCard(
         tint = MaterialTheme.colorScheme.error,
         modifier = Modifier.size(18.dp),
       )
+      Spacer(modifier = Modifier.width(8.dp))
       Text(
-        text = "  Reset All Settings to Defaults",
+        text = "Reset All Settings to Defaults",
         color = MaterialTheme.colorScheme.error,
       )
     }

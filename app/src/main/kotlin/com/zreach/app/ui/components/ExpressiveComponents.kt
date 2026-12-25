@@ -103,6 +103,7 @@ fun PillSegmentedTabBar(
   ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
       val useEqualWidth = maxWidth >= 500.dp
+      val isCompactCover = maxWidth < 400.dp
       Row(
         modifier = if (useEqualWidth) {
           Modifier
@@ -114,7 +115,7 @@ fun PillSegmentedTabBar(
             .horizontalScroll(scrollState)
             .padding(4.dp)
         },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isCompactCover) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         tabs.forEach { tab ->
@@ -144,16 +145,22 @@ fun PillSegmentedTabBar(
               .clickable { onSelectTab(tab) },
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+              modifier = Modifier.padding(
+                horizontal = if (isCompactCover) 11.dp else 14.dp,
+                vertical = if (isCompactCover) 9.dp else 10.dp,
+              ),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+              horizontalArrangement = Arrangement.spacedBy(
+                if (isCompactCover) 4.dp else 6.dp,
+                Alignment.CenterHorizontally,
+              ),
             ) {
               icons[tab]?.let { icon ->
                 Icon(
                   imageVector = icon,
                   contentDescription = null,
                   tint = contentColor,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(if (isCompactCover) 16.dp else 18.dp),
                 )
               }
               Text(
