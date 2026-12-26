@@ -102,6 +102,7 @@ object FoldHeuristic {
     snapshot: DisplaySnapshot,
     manualPaused: Boolean,
     inExcludedApp: Boolean,
+    excludedReason: String = "Auto-paused in excluded app",
   ): Pair<Boolean, String> {
     if (!config.enabled) {
       return false to "zReach is turned off"
@@ -110,7 +111,7 @@ object FoldHeuristic {
       return false to "Paused from quick controls"
     }
     if (inExcludedApp) {
-      return false to "Auto-paused in excluded app"
+      return false to excludedReason
     }
     if (snapshot.isLandscape && !config.allowInLandscape) {
       return false to "Hidden in landscape orientation"

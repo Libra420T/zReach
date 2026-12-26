@@ -23,6 +23,7 @@ import com.zreach.app.model.ServiceRuntimeStatus
 import com.zreach.app.model.ZReachConfig
 import com.zreach.app.model.ZReachConfigSerializer
 import com.zreach.app.model.ZReachPreset
+import com.zreach.app.service.AppExclusionMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,6 +44,7 @@ enum class SettingsTab(val label: String) {
 data class InstalledAppEntry(
   val packageName: String,
   val label: String,
+  val isCameraApp: Boolean = false,
 )
 
 class ZReachViewModel(
@@ -219,13 +221,18 @@ class ZReachViewModel(
       val apps = withContext(Dispatchers.IO) {
         val pm = getApplication<Application>().packageManager
         val selfPkg = getApplication<Application>().packageName
+        val cameraPkgs = AppExclusionMatcher.discoverInstalledCameraPackages(pm, selfPkg)
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         pm.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
           .mapNotNull { info ->
             val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
             if (pkg == selfPkg) return@mapNotNull null
             val label = info.loadLabel(pm).toString().takeIf { it.isNotBlank() } ?: pkg
-            InstalledAppEntry(packageName = pkg, label = label)
+            InstalledAppEntry(
+              packageName = pkg,
+              label = label,
+              isCameraApp = AppExclusionMatcher.isCameraPackage(pkg, cameraPkgs),
+            )
           }
           .distinctBy { it.packageName }
           .sortedBy { it.label.lowercase() }

@@ -10,7 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.core.app.NotificationCompat
@@ -36,7 +38,7 @@ import kotlinx.coroutines.launch
 /**
  * Core AccessibilityService for zReach.
  * Tracks fold state in real time across the OS, hosts the floating round thumb pad & cursor,
- * handles IME avoidance, excluded app auto-pause, status notification controls, and gesture dispatch.
+ * handles IME avoidance, excluded & camera app auto-pause, status notification controls, and gesture dispatch.
  */
 @SuppressLint("AccessibilityPolicy")
 class ZReachAccessibilityService : AccessibilityService() {
@@ -46,6 +48,10 @@ class ZReachAccessibilityService : AccessibilityService() {
   private lateinit var foldMonitor: FoldStateMonitor
   private lateinit var gestureDispatcher: GestureDispatcher
   private lateinit var overlayManager: MouseOverlayManager
+
+  private val windowPackageTracker = WindowPackageTracker()
+  private var discoveredCameraPackages: Set<String> = emptySet()
+  private var lastCameraDiscoveryMs: Long = 0L
 
   private var latestConfig = ZReachConfig()
   private var manualPaused = false
@@ -108,6 +114,7 @@ class ZReachAccessibilityService : AccessibilityService() {
     )
 
     foldMonitor.start()
+    refreshDiscoveredCameraPackages(force = true)
     registerActionReceiver()
     ensureNotificationChannel()
 
@@ -141,6 +148,7 @@ class ZReachAccessibilityService : AccessibilityService() {
           ServiceCommand.ReattachOverlay -> {
             overlayManager.hide()
             foldMonitor.refresh()
+            refreshDiscoveredCameraPackages(force = true)
             evaluateAndApplyVisibility()
           }
         }
@@ -149,21 +157,38 @@ class ZReachAccessibilityService : AccessibilityService() {
   }
 
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-    if (event == null) return
+    if (event == null || !::foldMonitor.isInitialized || !::overlayManager.isInitialized) return
     when (event.eventType) {
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
         foldMonitor.refresh()
-        val pkg = event.packageName?.toString().orEmpty()
-        if (pkg.isNotBlank() && pkg != packageName && pkg != "com.android.systemui") {
-          currentPackage = pkg
-          ZReachRuntimeBus.updateRuntimeStatus { it.copy(foregroundPackage = pkg) }
-          evaluateAndApplyVisibility()
-        }
+        refreshDiscoveredCameraPackages(force = false)
+        val snap = foldMonitor.snapshot.value
+        windowPackageTracker.onWindowStateChanged(
+          packageName = event.packageName?.toString().orEmpty(),
+          className = event.className?.toString(),
+          windowId = event.windowId,
+          isFullScreen = event.isFullScreen,
+          visibleWindows = readTrackedWindows(),
+          screenWidthPx = snap.widthPx,
+          screenHeightPx = snap.heightPx,
+          selfPackage = packageName,
+          isPackageBlocked = ::isPackageBlocked,
+        )
         updateImeHeightFromWindows()
+        evaluateAndApplyVisibility()
       }
 
       AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
+        val snap = foldMonitor.snapshot.value
+        windowPackageTracker.onWindowsChanged(
+          visibleWindows = readTrackedWindows(),
+          screenWidthPx = snap.widthPx,
+          screenHeightPx = snap.heightPx,
+          selfPackage = packageName,
+          isPackageBlocked = ::isPackageBlocked,
+        )
         updateImeHeightFromWindows()
+        evaluateAndApplyVisibility()
       }
     }
   }
@@ -174,12 +199,14 @@ class ZReachAccessibilityService : AccessibilityService() {
   }
 
   override fun onInterrupt() {
+    windowPackageTracker.reset()
     overlayManager.hide()
   }
 
   override fun onDestroy() {
     super.onDestroy()
     runCatching { unregisterReceiver(actionReceiver) }
+    windowPackageTracker.reset()
     foldMonitor.stop()
     overlayManager.hide()
     clearStatusNotification()
@@ -187,6 +214,66 @@ class ZReachAccessibilityService : AccessibilityService() {
       it.copy(serviceConnected = false, overlayVisible = false)
     }
     serviceScope.cancel()
+  }
+
+  private fun refreshDiscoveredCameraPackages(force: Boolean) {
+    val now = SystemClock.elapsedRealtime()
+    if (!force && now - lastCameraDiscoveryMs < CAMERA_DISCOVERY_REFRESH_MS && discoveredCameraPackages.isNotEmpty()) {
+      return
+    }
+    lastCameraDiscoveryMs = now
+    discoveredCameraPackages = AppExclusionMatcher.discoverInstalledCameraPackages(packageManager, packageName)
+  }
+
+  private fun isPackageBlocked(pkg: String): Boolean {
+    if (pkg.isBlank()) return false
+    if (latestConfig.excludedPackages.any { it.equals(pkg, ignoreCase = true) }) {
+      return true
+    }
+    return latestConfig.autoPauseCameraApps &&
+      AppExclusionMatcher.isCameraPackage(pkg, discoveredCameraPackages)
+  }
+
+  private fun readTrackedWindows(): List<TrackedWindowInfo> {
+    val liveWindows = runCatching { windows }.getOrNull().orEmpty()
+    if (liveWindows.isEmpty()) return emptyList()
+    val rect = Rect()
+    return liveWindows.mapNotNull { win ->
+      runCatching {
+        val kind = when (win.type) {
+          AccessibilityWindowInfo.TYPE_APPLICATION -> TrackedWindowKind.APPLICATION
+          AccessibilityWindowInfo.TYPE_SYSTEM -> TrackedWindowKind.SYSTEM
+          AccessibilityWindowInfo.TYPE_INPUT_METHOD -> TrackedWindowKind.INPUT_METHOD
+          AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> TrackedWindowKind.ACCESSIBILITY_OVERLAY
+          else -> TrackedWindowKind.OTHER
+        }
+        win.getBoundsInScreen(rect)
+        val rootPkg = if (kind == TrackedWindowKind.APPLICATION) {
+          runCatching {
+            val root = win.root
+            val pkg = root?.packageName?.toString()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+              @Suppress("DEPRECATION")
+              root?.recycle()
+            }
+            pkg
+          }.getOrNull()
+        } else {
+          null
+        }
+        TrackedWindowInfo(
+          windowId = win.id,
+          kind = kind,
+          rootPackageName = rootPkg,
+          isFocused = win.isFocused,
+          isActive = win.isActive,
+          left = rect.left,
+          top = rect.top,
+          right = rect.right,
+          bottom = rect.bottom,
+        )
+      }.getOrNull()
+    }
   }
 
   private fun toggleManualPause() {
@@ -197,6 +284,27 @@ class ZReachAccessibilityService : AccessibilityService() {
 
   private fun evaluateAndApplyVisibility() {
     val snapshot = foldMonitor.snapshot.value
+    windowPackageTracker.syncFromVisibleWindows(
+      visibleWindows = readTrackedWindows(),
+      screenWidthPx = snapshot.widthPx,
+      screenHeightPx = snapshot.heightPx,
+      selfPackage = packageName,
+      isPackageBlocked = ::isPackageBlocked,
+    )
+    val exclusion = windowPackageTracker.evaluateActiveExclusion(
+      excludedPackages = latestConfig.excludedPackages,
+      autoPauseCameraApps = latestConfig.autoPauseCameraApps,
+      discoveredCameraPackages = discoveredCameraPackages,
+    )
+    currentPackage = exclusion.displayPackage
+    ZReachRuntimeBus.updateRuntimeStatus { status ->
+      if (status.foregroundPackage == exclusion.displayPackage) {
+        status
+      } else {
+        status.copy(foregroundPackage = exclusion.displayPackage)
+      }
+    }
+
     val identity = snapshot.deviceIdentity ?: DeviceIdentifier.fromAndroidBuild(this, snapshot)
     val effectiveFormFactor = FoldHeuristic.resolveFormFactor(snapshot, latestConfig.deviceFormFactorOverride)
     val posture = FoldHeuristic.classifyPosture(
@@ -204,13 +312,13 @@ class ZReachAccessibilityService : AccessibilityService() {
       minUnfoldedWidthDp = latestConfig.minUnfoldedWidthDp,
       deviceFormFactorOverride = latestConfig.deviceFormFactorOverride,
     )
-    val inExcludedApp = currentPackage.isNotBlank() && currentPackage in latestConfig.excludedPackages
     val (shouldShow, reason) = FoldHeuristic.evaluateVisibility(
       config = latestConfig,
       posture = posture,
       snapshot = snapshot,
       manualPaused = manualPaused,
-      inExcludedApp = inExcludedApp,
+      inExcludedApp = exclusion.blocked,
+      excludedReason = exclusion.reason,
     )
 
     ZReachRuntimeBus.updateFoldDiagnostics(
@@ -335,6 +443,7 @@ class ZReachAccessibilityService : AccessibilityService() {
   companion object {
     private const val CHANNEL_ID = "zreach_status"
     private const val NOTIFICATION_ID = 4207
+    private const val CAMERA_DISCOVERY_REFRESH_MS = 60_000L
     const val ACTION_TOGGLE_PAUSE = "com.zreach.app.ACTION_TOGGLE_PAUSE"
     const val ACTION_MOVE_PAD = "com.zreach.app.ACTION_MOVE_PAD"
     const val ACTION_MINIMIZE_PAD = "com.zreach.app.ACTION_MINIMIZE_PAD"

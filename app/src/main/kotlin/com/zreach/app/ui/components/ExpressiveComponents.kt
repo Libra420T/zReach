@@ -1257,7 +1257,7 @@ private val zReachSettingsDirectory = listOf(
   SettingDirectoryItem("Permissions & Restricted Guide", "Accessibility Service, Display Over Other Apps, Battery, Notifications", SettingsTab.FOLD_SYSTEM, "permission accessibility overlay battery notification sideload"),
   SettingDirectoryItem("Detected Hardware & Form Factor", "Brand, hardware & model identifier, form-factor override & 1-tap auto-tune", SettingsTab.FOLD_SYSTEM, "device brand model hardware samsung google pixel motorola razr oneplus xiaomi oppo vivo honor lenovo flip tablet form factor auto tune"),
   SettingDirectoryItem("Overlay Window Engine", "Auto (Smart), Accessibility Layer, App Overlay & live attach status", SettingsTab.FOLD_SYSTEM, "overlay window engine auto smart accessibility layer attach"),
-  SettingDirectoryItem("Fold Threshold, Keyboard & Exclusions", "Min unfolded dp threshold, landscape toggle, keyboard move/collapse, excluded apps", SettingsTab.FOLD_SYSTEM, "threshold width dp keyboard exclude pause apps gaming"),
+  SettingDirectoryItem("Fold Threshold, Camera, Keyboard & Exclusions", "Min unfolded dp threshold, auto-pause in camera & excluded apps, keyboard behavior", SettingsTab.FOLD_SYSTEM, "threshold width dp keyboard exclude block pause camera apps gaming"),
   SettingDirectoryItem("Theme, JSON Backup & Reset", "System/Dark/Light theme, Material You dynamic colors, Export/Import JSON, Reset", SettingsTab.FOLD_SYSTEM, "theme dark light dynamic colors export import backup reset"),
 )
 

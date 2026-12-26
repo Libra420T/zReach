@@ -286,6 +286,7 @@ data class ZReachConfig(
   val hapticsEnabled: Boolean = true,
   val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
   val showStatusNotification: Boolean = true,
+  val autoPauseCameraApps: Boolean = true,
   val excludedPackages: Set<String> = emptySet(),
   val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
   val useDynamicColors: Boolean = true,

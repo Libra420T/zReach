@@ -655,6 +655,13 @@ private fun FoldAndKeyboardCard(
       onCheckedChange = { show -> onUpdateConfig { it.copy(showStatusNotification = show) } },
     )
 
+    PillSwitchRow(
+      title = "Auto-Pause in Any Camera App",
+      subtitle = "Automatically block & hide the thumb pad whenever any OEM or 3rd-party camera app is active",
+      checked = config.autoPauseCameraApps,
+      onCheckedChange = { blockCameras -> onUpdateConfig { it.copy(autoPauseCameraApps = blockCameras) } },
+    )
+
     Surface(
       shape = RoundedCornerShape(22.dp),
       color = MaterialTheme.colorScheme.surfaceContainer,
@@ -683,13 +690,21 @@ private fun FoldAndKeyboardCard(
             fontWeight = FontWeight.Medium,
           )
           Text(
-            text = "Pause zReach automatically while gaming or using camera",
+            text = if (config.autoPauseCameraApps) {
+              "Stays hidden even across notifications, taskbar & split-screen; cameras auto-blocked"
+            } else {
+              "Pause zReach automatically while selected apps are open"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
         StatusPillBadge(
-          text = "${config.excludedPackages.size} apps",
+          text = if (config.autoPauseCameraApps) {
+            "${config.excludedPackages.size} + Cam"
+          } else {
+            "${config.excludedPackages.size} apps"
+          },
           containerColor = MaterialTheme.colorScheme.primaryContainer,
           contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         )
@@ -726,6 +741,20 @@ private fun FoldAndKeyboardCard(
             }
           }
         }
+        if (config.autoPauseCameraApps) {
+          Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = "Camera protection is ON — all stock and third-party camera apps are automatically paused without needing selection.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+          }
+        }
         OutlinedTextField(
           value = query,
           onValueChange = { query = it },
@@ -749,25 +778,37 @@ private fun FoldAndKeyboardCard(
         ) {
           items(filtered, key = { it.packageName }) { app ->
             val checked = app.packageName in config.excludedPackages
+            val autoCamera = app.isCameraApp && config.autoPauseCameraApps
             Surface(
               shape = RoundedCornerShape(18.dp),
               color = MaterialTheme.colorScheme.surfaceContainer,
               modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .clickable { onToggleExcludedPackage(app.packageName) },
+                .clickable(enabled = !autoCamera || checked) {
+                  onToggleExcludedPackage(app.packageName)
+                },
             ) {
               Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Checkbox(
-                  checked = checked,
+                  checked = checked || autoCamera,
+                  enabled = !autoCamera || checked,
                   onCheckedChange = { onToggleExcludedPackage(app.packageName) },
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(app.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                   Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (autoCamera) {
+                  StatusPillBadge(
+                    text = "Camera",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                  )
                 }
               }
             }

@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">zReach</string>
     <string name="accessibility_service_label">zReach Thumb Mouse</string>
-    <string name="accessibility_service_description">Renders a customizable round thumb trackpad and precision cursor when your foldable screen is unfolded, and dispatches touch taps, long presses, drags, and scrolls at the cursor.</string>
+    <string name="accessibility_service_description">Renders a customizable round thumb trackpad and precision cursor when your foldable or tablet is active, dispatches taps, drags, and scrolls, and reads active app windows only to auto-pause in excluded or camera apps and adjust for the keyboard.</string>
     <string name="qs_tile_label">zReach Mouse</string>
     <string name="notification_channel_name">zReach Mouse Status</string>
     <string name="notification_channel_desc">Shows whether the zReach thumb mouse is active on your unfolded screen and provides quick pause/move controls.</string>
