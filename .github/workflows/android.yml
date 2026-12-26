@@ -12,8 +12,33 @@ permissions:
   contents: read
 
 jobs:
+  preflight:
+    name: Deduplicate Release Trigger
+    runs-on: ubuntu-latest
+    outputs:
+      run_build: ${{ steps.check.outputs.run_build }}
+    steps:
+      - name: Check for Co-Pushed Release Tag
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [[ "${{ github.ref }}" == refs/heads/* ]]; then
+            sleep 3
+            AUTH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            MATCHED_TAG=$(git ls-remote --tags "$AUTH_URL" 'refs/tags/v*' | awk -v sha="${{ github.sha }}" '$1 == sha { print $2; exit }')
+            if [ -n "$MATCHED_TAG" ]; then
+              echo "Release tag ${MATCHED_TAG%\^\{\}} already points to ${GITHUB_SHA}; skipping duplicate branch build."
+              echo "run_build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run_build=true" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build, Test & Lint
+    needs: preflight
+    if: needs.preflight.outputs.run_build == 'true'
     runs-on: ubuntu-latest
 
     steps:

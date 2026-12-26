@@ -53,7 +53,7 @@ A modern Material 3 **round thumb mouse & reachability trackpad** built for the 
 
 ## Build & CI (GitHub Actions)
 
-This repository includes [`.github/workflows/android.yml`](.github/workflows/android.yml), which automatically runs on every push/PR to `main`/`master`, version tag push (`v*`), and manual `workflow_dispatch`:
+This repository includes [`.github/workflows/android.yml`](.github/workflows/android.yml), which automatically runs on every push/PR to `main`/`master`, version tag push (`v*`), and manual `workflow_dispatch` (automatically skipping the duplicate `main` build whenever a `v*` release tag points to the same commit):
 1. Runs unit tests (`./gradlew testDebugUnitTest`)
 2. Runs Android Lint (`./gradlew lintDebug`)
 3. Builds Debug APK (`./gradlew assembleDebug`)
