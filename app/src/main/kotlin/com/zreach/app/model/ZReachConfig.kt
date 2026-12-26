@@ -46,19 +46,60 @@ enum class EdgeSide(val label: String) {
 
 @Serializable
 enum class PadVisualStyle(val label: String, val description: String) {
-  FROSTED_RING("Frosted Ring", "Translucent base with glowing accent rim"),
+  FROSTED_RING("Frosted Glass", "Translucent glass surface with specular arc & glowing accent rim"),
   SOLID_TONAL("Solid Tonal", "Rich matte surface with bold border"),
-  NEON_GLOW("Neon Halo", "Dark glass center with high-contrast luminous ring"),
+  NEON_GLOW("Neon Halo", "Dark glass center with outer luminous aura & vibrant edge"),
+  GRADIENT_AURORA("Aurora Gradient", "Smooth dual-tone gradient blend with shimmering rim"),
+  ORBITAL_SHEEN("Orbital Chrome", "Metallic bezel sheen with anodized dual-ring finish"),
   MINIMAL_OUTLINE("Minimal Ring", "Ultra-clean translucent outline"),
 }
 
 @Serializable
 enum class CursorStyle(val label: String) {
   POINTER_ARROW("Pointer Arrow"),
+  LUMINOUS_DART("Luminous Dart"),
   PRECISION_RING("Precision Ring"),
+  TARGET_RETICLE("Target Reticle"),
   CROSSHAIR("Crosshair"),
   MINIMAL_DOT("Minimal Dot"),
+  IMAGE_MEDALLION("Image Badge"),
 }
+
+@Serializable
+enum class OrbitPillStyle(val label: String, val description: String) {
+  MATCH_THEME("Match Theme", "Adapts pill glass, tonal fill, or neon rim to your pad style"),
+  FROSTED_CAPSULE("Frosted Pill", "Translucent glass pills with crisp accent rims"),
+  NEON_OUTLINE("Neon Rim", "High-contrast dark capsules with glowing accent outlines"),
+  SOLID_CHIP("Solid Tonal", "Opaque accent-tinted capsules for maximum legibility"),
+}
+
+@Serializable
+data class PadCursorTheme(
+  val id: String,
+  val name: String,
+  val subtitle: String,
+  val isBuiltIn: Boolean = false,
+  val category: String = "Signature",
+  val padVisualStyle: PadVisualStyle = PadVisualStyle.FROSTED_RING,
+  val padFillColorArgb: Long = 0xFF131D29L,
+  val padSecondaryColorArgb: Long = 0xFF1F3859L,
+  val padAccentColorArgb: Long = 0xFF56C2FFL,
+  val padActiveOpacity: Float = 0.88f,
+  val padIdleOpacity: Float = 0.34f,
+  val padShowCrosshair: Boolean = true,
+  val padShowOrbitButtons: Boolean = true,
+  val orbitPillStyle: OrbitPillStyle = OrbitPillStyle.MATCH_THEME,
+  val cursorStyle: CursorStyle = CursorStyle.POINTER_ARROW,
+  val cursorColorArgb: Long = 0xFF56C2FFL,
+  val cursorOutlineColorArgb: Long = 0xFF0A0F14L,
+  val cursorGlowEnabled: Boolean = true,
+  val cursorOpacity: Float = 0.96f,
+  val padImagePath: String? = null,
+  val padImageOpacity: Float = 0.84f,
+  val padImageTintAlpha: Float = 0.28f,
+  val padImageZoom: Float = 1.0f,
+  val cursorImagePath: String? = null,
+)
 
 @Serializable
 enum class AccelerationCurve(val label: String, val description: String) {
@@ -251,17 +292,24 @@ data class ZReachConfig(
   val collapsedPillSide: EdgeSide = EdgeSide.RIGHT,
 
   // Pad Size, Opacity & Style
+  val activeThemeId: String = "arctic_glass",
   val padDiameterDp: Float = 164f,
   val padActiveOpacity: Float = 0.88f,
   val padIdleOpacity: Float = 0.34f,
   val padVisualStyle: PadVisualStyle = PadVisualStyle.FROSTED_RING,
   val padFillColorArgb: Long = 0xFF131D29L,
+  val padSecondaryColorArgb: Long = 0xFF1F3859L,
   val padAccentColorArgb: Long = 0xFF56C2FFL,
   val padShowCrosshair: Boolean = true,
   val padShowOrbitButtons: Boolean = true,
+  val orbitPillStyle: OrbitPillStyle = OrbitPillStyle.MATCH_THEME,
   val orbitTopAction: PadAction = PadAction.MINIMIZE_PAD,
   val orbitSideAction: PadAction = PadAction.NAV_BACK,
   val orbitBottomAction: PadAction = PadAction.TOGGLE_SCROLL_MODE,
+  val padImagePath: String? = null,
+  val padImageOpacity: Float = 0.84f,
+  val padImageTintAlpha: Float = 0.28f,
+  val padImageZoom: Float = 1.0f,
 
   // Cursor Size, Speed, Style & Color
   val cursorStyle: CursorStyle = CursorStyle.POINTER_ARROW,
@@ -269,6 +317,8 @@ data class ZReachConfig(
   val cursorOpacity: Float = 0.96f,
   val cursorColorArgb: Long = 0xFF56C2FFL,
   val cursorOutlineColorArgb: Long = 0xFF0A0F14L,
+  val cursorGlowEnabled: Boolean = true,
+  val cursorImagePath: String? = null,
   val cursorSpeed: Float = 1.90f,
   val accelerationCurve: AccelerationCurve = AccelerationCurve.DYNAMIC,
   val tapSlopDp: Float = 6f,
@@ -298,6 +348,7 @@ data class ZReachConfig(
   val showStatusNotification: Boolean = true,
   val autoPauseCameraApps: Boolean = true,
   val excludedPackages: Set<String> = emptySet(),
+  val customThemes: List<PadCursorTheme> = emptyList(),
   val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
   val useDynamicColors: Boolean = true,
 ) {
@@ -311,6 +362,9 @@ data class ZReachConfig(
     padDiameterDp = padDiameterDp.coerceIn(96f, 260f),
     padActiveOpacity = padActiveOpacity.coerceIn(0.15f, 1.0f),
     padIdleOpacity = padIdleOpacity.coerceIn(0.05f, 0.95f),
+    padImageOpacity = padImageOpacity.coerceIn(0.15f, 1.0f),
+    padImageTintAlpha = padImageTintAlpha.coerceIn(0.0f, 0.80f),
+    padImageZoom = padImageZoom.coerceIn(1.0f, 2.5f),
     cursorSizeDp = cursorSizeDp.coerceIn(14f, 56f),
     cursorOpacity = cursorOpacity.coerceIn(0.20f, 1.0f),
     cursorSpeed = cursorSpeed.coerceIn(0.5f, 4.5f),
@@ -320,6 +374,60 @@ data class ZReachConfig(
     longPressDelayMs = longPressDelayMs.coerceIn(220, 950),
     scrollSpeed = scrollSpeed.coerceIn(0.4f, 3.5f),
     idleTimeoutSeconds = idleTimeoutSeconds.coerceIn(0, 30),
+  )
+
+  fun applyTheme(theme: PadCursorTheme): ZReachConfig = copy(
+    activeThemeId = theme.id,
+    padVisualStyle = theme.padVisualStyle,
+    padFillColorArgb = theme.padFillColorArgb,
+    padSecondaryColorArgb = theme.padSecondaryColorArgb,
+    padAccentColorArgb = theme.padAccentColorArgb,
+    padActiveOpacity = theme.padActiveOpacity,
+    padIdleOpacity = theme.padIdleOpacity,
+    padShowCrosshair = theme.padShowCrosshair,
+    padShowOrbitButtons = theme.padShowOrbitButtons,
+    orbitPillStyle = theme.orbitPillStyle,
+    cursorStyle = theme.cursorStyle,
+    cursorColorArgb = theme.cursorColorArgb,
+    cursorOutlineColorArgb = theme.cursorOutlineColorArgb,
+    cursorGlowEnabled = theme.cursorGlowEnabled,
+    cursorOpacity = theme.cursorOpacity,
+    padImagePath = theme.padImagePath,
+    padImageOpacity = theme.padImageOpacity,
+    padImageTintAlpha = theme.padImageTintAlpha,
+    padImageZoom = theme.padImageZoom,
+    cursorImagePath = theme.cursorImagePath,
+  ).normalized()
+
+  fun snapshotAsCustomTheme(
+    id: String,
+    name: String,
+    subtitle: String = "Custom Pad & Cursor theme",
+  ): PadCursorTheme = PadCursorTheme(
+    id = id,
+    name = name.trim().ifBlank { "Custom Theme" },
+    subtitle = subtitle.trim().ifBlank { "${padVisualStyle.label} • ${cursorStyle.label}" },
+    isBuiltIn = false,
+    category = "Custom",
+    padVisualStyle = padVisualStyle,
+    padFillColorArgb = padFillColorArgb,
+    padSecondaryColorArgb = padSecondaryColorArgb,
+    padAccentColorArgb = padAccentColorArgb,
+    padActiveOpacity = padActiveOpacity,
+    padIdleOpacity = padIdleOpacity,
+    padShowCrosshair = padShowCrosshair,
+    padShowOrbitButtons = padShowOrbitButtons,
+    orbitPillStyle = orbitPillStyle,
+    cursorStyle = cursorStyle,
+    cursorColorArgb = cursorColorArgb,
+    cursorOutlineColorArgb = cursorOutlineColorArgb,
+    cursorGlowEnabled = cursorGlowEnabled,
+    cursorOpacity = cursorOpacity,
+    padImagePath = padImagePath,
+    padImageOpacity = padImageOpacity,
+    padImageTintAlpha = padImageTintAlpha,
+    padImageZoom = padImageZoom,
+    cursorImagePath = cursorImagePath,
   )
 
   fun effectivePadXPct(isLandscape: Boolean): Float =

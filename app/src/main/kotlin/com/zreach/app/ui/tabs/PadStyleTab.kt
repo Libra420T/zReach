@@ -1,53 +1,84 @@
 package com.zreach.app.ui.tabs
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.HideImage
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.zreach.app.data.ThemeImageStorage
 import com.zreach.app.model.AccelerationCurve
 import com.zreach.app.model.CursorStyle
 import com.zreach.app.model.EdgeSide
+import com.zreach.app.model.OrbitPillStyle
+import com.zreach.app.model.PadCursorTheme
 import com.zreach.app.model.PadPositionPreset
 import com.zreach.app.model.PadVisualStyle
 import com.zreach.app.model.ZReachConfig
 import com.zreach.app.model.ZReachPresets
+import com.zreach.app.model.ZReachThemes
 import com.zreach.app.ui.components.ActionSelectorPillRow
 import com.zreach.app.ui.components.ColorSwatchRow
+import com.zreach.app.ui.components.CursorThemeCanvasPreview
 import com.zreach.app.ui.components.ExpressiveSettingCard
+import com.zreach.app.ui.components.PadThemeCanvasPreview
 import com.zreach.app.ui.components.PillChoiceGroup
 import com.zreach.app.ui.components.PillSwitchRow
 import com.zreach.app.ui.components.SliderWithPillBadge
 import com.zreach.app.ui.components.StatusPillBadge
-import kotlin.math.cos
+import com.zreach.app.ui.components.ThemeStudioBottomSheet
+import com.zreach.app.ui.components.asDisplayTheme
+import com.zreach.app.ui.components.rememberThemeImagePickerLauncher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 @Composable
 fun PadStyleTab(
@@ -100,13 +131,18 @@ fun PadStyleTab(
 
 @Composable
 private fun LiveLookPreviewBanner(config: ZReachConfig) {
+  val activeTheme = remember(config.activeThemeId, config.customThemes) {
+    ZReachThemes.findById(config.activeThemeId, config.customThemes)
+  }
+  val displayTheme = remember(config) { config.asDisplayTheme() }
+
   ExpressiveSettingCard(
     title = "Live Look & Feel Preview",
-    subtitle = "${config.padVisualStyle.label} • ${config.cursorStyle.label} • ${config.padDiameterDp.roundToInt()} dp",
+    subtitle = "${activeTheme?.name ?: "Custom Mix"} • ${config.padVisualStyle.label} • ${config.cursorStyle.label}",
     icon = Icons.Rounded.Visibility,
     trailingBadge = {
       StatusPillBadge(
-        text = "${(config.padActiveOpacity * 100).roundToInt()}% / ${(config.cursorOpacity * 100).roundToInt()}%",
+        text = "${config.padDiameterDp.roundToInt()} dp • ${(config.padActiveOpacity * 100).roundToInt()}%",
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
       )
@@ -124,60 +160,19 @@ private fun LiveLookPreviewBanner(config: ZReachConfig) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
       ) {
-        // Miniature circular thumb pad preview
-        Canvas(modifier = Modifier.size(84.dp)) {
-          val cx = size.width * 0.5f
-          val cy = size.height * 0.5f
-          val r = size.minDimension * 0.36f
-          val padFill = Color(config.padFillColorArgb)
-          val padAccent = Color(config.padAccentColorArgb)
-          val alpha = config.padActiveOpacity
-
-          val fillAlpha = when (config.padVisualStyle) {
-            PadVisualStyle.MINIMAL_OUTLINE -> 0.24f * alpha
-            else -> 0.86f * alpha
-          }
-          drawCircle(color = padFill.copy(alpha = fillAlpha), radius = r, center = Offset(cx, cy))
-
-          if (config.padVisualStyle == PadVisualStyle.NEON_GLOW) {
-            drawCircle(
-              color = padAccent.copy(alpha = 0.38f * alpha),
-              radius = r,
-              center = Offset(cx, cy),
-              style = Stroke(width = 4.dp.toPx()),
-            )
-          }
-          if (config.rimScrollEnabled) {
-            drawCircle(
-              color = padAccent.copy(alpha = 0.38f),
-              radius = r * 0.84f,
-              center = Offset(cx, cy),
-              style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))),
-            )
-          }
-          if (config.padShowCrosshair) {
-            drawCircle(padAccent.copy(alpha = 0.28f), radius = r * 0.42f, center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
-            val len = r * 0.24f
-            drawLine(padAccent.copy(alpha = 0.28f), Offset(cx - len, cy), Offset(cx + len, cy), 1.dp.toPx())
-            drawLine(padAccent.copy(alpha = 0.28f), Offset(cx, cy - len), Offset(cx, cy + len), 1.dp.toPx())
-          }
-          drawCircle(color = padAccent.copy(alpha = alpha), radius = r, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
-
-          if (config.padShowOrbitButtons) {
-            val orbitR = r + 7.dp.toPx()
-            listOf(-122.0, 180.0, 122.0).forEach { deg ->
-              val rad = Math.toRadians(deg)
-              val ox = cx + (cos(rad) * orbitR).toFloat()
-              val oy = cy + (sin(rad) * orbitR).toFloat()
-              drawCircle(color = padFill.copy(alpha = 0.9f), radius = 5.dp.toPx(), center = Offset(ox, oy))
-              drawCircle(color = padAccent, radius = 5.dp.toPx(), center = Offset(ox, oy), style = Stroke(1.2.dp.toPx()))
-            }
-          }
-        }
+        PadThemeCanvasPreview(
+          theme = displayTheme,
+          showRimDash = config.rimScrollEnabled,
+          orbitTopAction = config.orbitTopAction,
+          orbitSideAction = config.orbitSideAction,
+          orbitBottomAction = config.orbitBottomAction,
+          padRadiusFraction = 0.36f,
+          modifier = Modifier.size(88.dp),
+        )
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
-            text = "Cursor Preview",
+            text = activeTheme?.name ?: "Custom Mix",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
@@ -194,60 +189,11 @@ private fun LiveLookPreviewBanner(config: ZReachConfig) {
           )
         }
 
-        // Miniature cursor preview
-        Canvas(modifier = Modifier.size(64.dp)) {
-          val cx = size.width * 0.42f
-          val cy = size.height * 0.34f
-          val cFill = Color(config.cursorColorArgb).copy(alpha = config.cursorOpacity)
-          val cOutline = Color(config.cursorOutlineColorArgb).copy(alpha = config.cursorOpacity)
-          val s = (config.cursorSizeDp * 0.95f).coerceIn(18f, 38f).dp.toPx()
-
-          when (config.cursorStyle) {
-            CursorStyle.POINTER_ARROW -> {
-              val h = s * 0.92f
-              val w = s * 0.66f
-              val p = Path().apply {
-                moveTo(cx, cy)
-                lineTo(cx, cy + h)
-                lineTo(cx + w * 0.36f, cy + h * 0.74f)
-                lineTo(cx + w * 0.62f, cy + h * 1.05f)
-                lineTo(cx + w * 0.80f, cy + h * 0.95f)
-                lineTo(cx + w * 0.54f, cy + h * 0.65f)
-                lineTo(cx + w, cy + h * 0.62f)
-                close()
-              }
-              drawPath(p, color = cFill)
-              drawPath(p, color = cOutline, style = Stroke(width = 1.8.dp.toPx()))
-            }
-
-            CursorStyle.PRECISION_RING -> {
-              val center = Offset(size.width * 0.5f, size.height * 0.5f)
-              drawCircle(cOutline, radius = s * 0.4f, center = center, style = Stroke(3.6.dp.toPx()))
-              drawCircle(cFill, radius = s * 0.4f, center = center, style = Stroke(2.dp.toPx()))
-              drawCircle(cFill, radius = s * 0.12f, center = center)
-            }
-
-            CursorStyle.CROSSHAIR -> {
-              val center = Offset(size.width * 0.5f, size.height * 0.5f)
-              val cr = s * 0.44f
-              val g = s * 0.14f
-              drawLine(cOutline, Offset(center.x - cr, center.y), Offset(center.x - g, center.y), 3.4.dp.toPx())
-              drawLine(cOutline, Offset(center.x + g, center.y), Offset(center.x + cr, center.y), 3.4.dp.toPx())
-              drawLine(cOutline, Offset(center.x, center.y - cr), Offset(center.x, center.y - g), 3.4.dp.toPx())
-              drawLine(cOutline, Offset(center.x, center.y + g), Offset(center.x, center.y + cr), 3.4.dp.toPx())
-              drawLine(cFill, Offset(center.x - cr, center.y), Offset(center.x - g, center.y), 2.dp.toPx())
-              drawLine(cFill, Offset(center.x + g, center.y), Offset(center.x + cr, center.y), 2.dp.toPx())
-              drawLine(cFill, Offset(center.x, center.y - cr), Offset(center.x, center.y - g), 2.dp.toPx())
-              drawLine(cFill, Offset(center.x, center.y + g), Offset(center.x, center.y + cr), 2.dp.toPx())
-            }
-
-            CursorStyle.MINIMAL_DOT -> {
-              val center = Offset(size.width * 0.5f, size.height * 0.5f)
-              drawCircle(cFill, radius = s * 0.25f, center = center)
-              drawCircle(cOutline, radius = s * 0.25f, center = center, style = Stroke(1.8.dp.toPx()))
-            }
-          }
-        }
+        CursorThemeCanvasPreview(
+          theme = displayTheme,
+          cursorSizeDp = (config.cursorSizeDp * 0.95f).coerceIn(18f, 38f),
+          modifier = Modifier.size(64.dp),
+        )
       }
     }
   }
@@ -507,18 +453,314 @@ private fun OpacityFadeCard(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColorsAndStyleCard(
   config: ZReachConfig,
   onUpdateConfig: ((ZReachConfig) -> ZReachConfig) -> Unit,
 ) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  var studioInitialTheme by remember { mutableStateOf<PadCursorTheme?>(null) }
+  var editingExistingCustom by remember { mutableStateOf(false) }
+  var selectedThemeCategory by remember { mutableStateOf("All") }
+
+  val launchPadImagePicker = rememberThemeImagePickerLauncher("pad") { result ->
+    onUpdateConfig { current ->
+      current.copy(
+        activeThemeId = "custom",
+        padImagePath = result.filePath,
+        padFillColorArgb = result.palette.padFillArgb,
+        padSecondaryColorArgb = result.palette.padSecondaryArgb,
+        padAccentColorArgb = result.palette.accentArgb,
+        cursorColorArgb = result.palette.accentArgb,
+        cursorOutlineColorArgb = result.palette.cursorOutlineArgb,
+      )
+    }
+  }
+
+  val launchCursorImagePicker = rememberThemeImagePickerLauncher("cursor") { result ->
+    onUpdateConfig { current ->
+      current.copy(
+        activeThemeId = "custom",
+        cursorImagePath = result.filePath,
+        cursorStyle = CursorStyle.IMAGE_MEDALLION,
+        cursorColorArgb = result.palette.accentArgb,
+        cursorOutlineColorArgb = result.palette.cursorOutlineArgb,
+      )
+    }
+  }
+
+  val activeTheme = remember(config.activeThemeId, config.customThemes) {
+    ZReachThemes.findById(config.activeThemeId, config.customThemes)
+  }
+
+  val categoryOptions = remember(config.customThemes) {
+    buildList {
+      add("All")
+      if (config.customThemes.isNotEmpty()) add("Custom")
+      addAll(listOf("Glass", "Gradient", "Neon", "Metallic", "Light", "Minimal"))
+    }
+  }
+
+  val displayedThemes = remember(selectedThemeCategory, config.customThemes) {
+    val all = config.customThemes + ZReachThemes.builtIn
+    when (selectedThemeCategory) {
+      "All" -> all
+      "Custom" -> config.customThemes
+      else -> all.filter { it.category.equals(selectedThemeCategory, ignoreCase = true) }
+    }
+  }
+
   ExpressiveSettingCard(
-    title = "Colors, Shapes & Orbit Pills",
-    subtitle = "Customize round pad theme, pointer shape, and quick action pills",
+    title = "Colors, Themes & Orbit Pills",
+    subtitle = "Explore refined Pad & Cursor themes, build your own, or style with photos",
     icon = Icons.Rounded.ColorLens,
+    trailingBadge = {
+      StatusPillBadge(
+        text = activeTheme?.name ?: "Custom Mix",
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+      )
+    },
   ) {
+    // 1. Pre-Built & Custom Theme Gallery Header
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Text(
+        text = "Pad & Cursor Themes",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+      )
+      FilledTonalButton(
+        onClick = {
+          editingExistingCustom = false
+          studioInitialTheme = config.snapshotAsCustomTheme(
+            id = "custom_${UUID.randomUUID().toString().take(8)}",
+            name = activeTheme?.name ?: "My Theme",
+          )
+        },
+        shape = CircleShape,
+      ) {
+        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Make Your Own")
+      }
+    }
+
+    // Compact Category Pills
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      categoryOptions.forEach { cat ->
+        val selected = selectedThemeCategory == cat
+        Surface(
+          shape = CircleShape,
+          color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+          } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+          },
+          border = if (selected) BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary) else null,
+          modifier = Modifier
+            .clip(CircleShape)
+            .clickable { selectedThemeCategory = cat },
+        ) {
+          Text(
+            text = cat,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) {
+              MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+              MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+          )
+        }
+      }
+    }
+
+    // Horizontal Theme Gallery Cards
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      displayedThemes.forEach { theme ->
+        ThemeGalleryTile(
+          theme = theme,
+          selected = config.activeThemeId == theme.id,
+          onSelect = {
+            onUpdateConfig { current -> current.applyTheme(theme) }
+          },
+          onEdit = if (!theme.isBuiltIn) {
+            {
+              editingExistingCustom = true
+              studioInitialTheme = theme
+            }
+          } else {
+            null
+          },
+        )
+      }
+    }
+
+    // 2. Custom Background & Cursor Photo Studio
+    Surface(
+      shape = RoundedCornerShape(22.dp),
+      color = MaterialTheme.colorScheme.surfaceContainer,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Column(
+        modifier = Modifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "Custom Image Backgrounds & Badge",
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          text = "Use your own photo inside the round thumb pad or as a circular cursor badge — colors can auto-match your photo.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          FilledTonalButton(
+            onClick = launchPadImagePicker,
+            shape = CircleShape,
+          ) {
+            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (config.padImagePath != null) "Change Pad Photo" else "Pad Photo")
+          }
+
+          if (config.padImagePath != null) {
+            FilledTonalButton(
+              onClick = {
+                val extracted = ThemeImageStorage.extractPaletteFromFile(config.padImagePath)
+                if (extracted != null) {
+                  onUpdateConfig { current ->
+                    current.copy(
+                      activeThemeId = "custom",
+                      padFillColorArgb = extracted.padFillArgb,
+                      padSecondaryColorArgb = extracted.padSecondaryArgb,
+                      padAccentColorArgb = extracted.accentArgb,
+                      cursorColorArgb = extracted.accentArgb,
+                      cursorOutlineColorArgb = extracted.cursorOutlineArgb,
+                    )
+                  }
+                } else {
+                  android.widget.Toast.makeText(context, "Image file unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                }
+              },
+              shape = CircleShape,
+            ) {
+              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Match Palette")
+            }
+
+            OutlinedButton(
+              onClick = {
+                onUpdateConfig { current ->
+                  val updated = current.copy(activeThemeId = "custom", padImagePath = null)
+                  scope.launch(Dispatchers.IO) {
+                    ThemeImageStorage.cleanupUnreferencedImages(context, updated)
+                  }
+                  updated
+                }
+              },
+              shape = CircleShape,
+            ) {
+              Icon(Icons.Rounded.HideImage, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Remove Photo")
+            }
+          }
+
+          FilledTonalButton(
+            onClick = launchCursorImagePicker,
+            shape = CircleShape,
+          ) {
+            Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(if (config.cursorImagePath != null) "Change Cursor Photo" else "Cursor Photo")
+          }
+
+          if (config.cursorImagePath != null) {
+            OutlinedButton(
+              onClick = {
+                onUpdateConfig { current ->
+                  val updated = current.copy(
+                    activeThemeId = "custom",
+                    cursorImagePath = null,
+                    cursorStyle = if (current.cursorStyle == CursorStyle.IMAGE_MEDALLION) {
+                      CursorStyle.POINTER_ARROW
+                    } else {
+                      current.cursorStyle
+                    },
+                  )
+                  scope.launch(Dispatchers.IO) {
+                    ThemeImageStorage.cleanupUnreferencedImages(context, updated)
+                  }
+                  updated
+                }
+              },
+              shape = CircleShape,
+            ) {
+              Text("Clear Cursor Photo")
+            }
+          }
+        }
+
+        if (config.padImagePath != null) {
+          SliderWithPillBadge(
+            title = "Photo Visibility",
+            valueText = "${(config.padImageOpacity * 100).roundToInt()}%",
+            value = config.padImageOpacity,
+            valueRange = 0.15f..1.0f,
+            stepSize = 0.05f,
+            onValueChange = { op -> onUpdateConfig { it.copy(activeThemeId = "custom", padImageOpacity = op) } },
+          )
+          SliderWithPillBadge(
+            title = "Glass Tint Overlay",
+            valueText = "${(config.padImageTintAlpha * 100).roundToInt()}%",
+            value = config.padImageTintAlpha,
+            valueRange = 0.0f..0.80f,
+            stepSize = 0.05f,
+            onValueChange = { tint -> onUpdateConfig { it.copy(activeThemeId = "custom", padImageTintAlpha = tint) } },
+          )
+          SliderWithPillBadge(
+            title = "Photo Crop Zoom",
+            valueText = "${"%.2f".format(config.padImageZoom)}x",
+            value = config.padImageZoom,
+            valueRange = 1.0f..2.5f,
+            stepSize = 0.10f,
+            onValueChange = { zoom -> onUpdateConfig { it.copy(activeThemeId = "custom", padImageZoom = zoom) } },
+          )
+        }
+      }
+    }
+
+    // 3. Pad Finish & Cursor Shape
     Text(
-      text = "Thumb Pad Style",
+      text = "Thumb Pad Finish",
       style = MaterialTheme.typography.labelLarge,
       color = MaterialTheme.colorScheme.primary,
       fontWeight = FontWeight.SemiBold,
@@ -528,7 +770,7 @@ private fun ColorsAndStyleCard(
       selected = config.padVisualStyle,
       labelProvider = { it.label },
       selectedDescription = config.padVisualStyle.description,
-      onSelect = { style -> onUpdateConfig { it.copy(padVisualStyle = style) } },
+      onSelect = { style -> onUpdateConfig { it.copy(activeThemeId = "custom", padVisualStyle = style) } },
     )
 
     Text(
@@ -541,48 +783,76 @@ private fun ColorsAndStyleCard(
       options = CursorStyle.entries,
       selected = config.cursorStyle,
       labelProvider = { it.label },
-      onSelect = { shape -> onUpdateConfig { it.copy(cursorStyle = shape) } },
+      onSelect = { shape -> onUpdateConfig { it.copy(activeThemeId = "custom", cursorStyle = shape) } },
     )
 
+    PillSwitchRow(
+      title = "Cursor Aura Glow",
+      subtitle = "Soft glowing backdrop around cursor edges for extra readability",
+      checked = config.cursorGlowEnabled,
+      onCheckedChange = { glow -> onUpdateConfig { it.copy(activeThemeId = "custom", cursorGlowEnabled = glow) } },
+    )
+
+    // 4. Colors & Secondary Gradient Swatches
     ColorSwatchRow(
       title = "Pad Background Fill Color",
       selectedColorArgb = config.padFillColorArgb,
       swatches = ZReachPresets.padFillSwatches,
-      onColorSelected = { argb -> onUpdateConfig { it.copy(padFillColorArgb = argb) } },
+      onColorSelected = { argb -> onUpdateConfig { it.copy(activeThemeId = "custom", padFillColorArgb = argb) } },
+    )
+    ColorSwatchRow(
+      title = "Gradient / Secondary Tone",
+      selectedColorArgb = config.padSecondaryColorArgb,
+      swatches = ZReachPresets.padFillSwatches,
+      onColorSelected = { argb -> onUpdateConfig { it.copy(activeThemeId = "custom", padSecondaryColorArgb = argb) } },
     )
     ColorSwatchRow(
       title = "Pad Ring & Highlight Accent",
       selectedColorArgb = config.padAccentColorArgb,
       swatches = ZReachPresets.accentSwatches,
-      onColorSelected = { argb -> onUpdateConfig { it.copy(padAccentColorArgb = argb) } },
+      onColorSelected = { argb -> onUpdateConfig { it.copy(activeThemeId = "custom", padAccentColorArgb = argb) } },
     )
     ColorSwatchRow(
       title = "Cursor Fill Color",
       selectedColorArgb = config.cursorColorArgb,
       swatches = ZReachPresets.accentSwatches,
-      onColorSelected = { argb -> onUpdateConfig { it.copy(cursorColorArgb = argb) } },
+      onColorSelected = { argb -> onUpdateConfig { it.copy(activeThemeId = "custom", cursorColorArgb = argb) } },
     )
     ColorSwatchRow(
       title = "Cursor Contrast Outline",
       selectedColorArgb = config.cursorOutlineColorArgb,
       swatches = ZReachPresets.padFillSwatches,
-      onColorSelected = { argb -> onUpdateConfig { it.copy(cursorOutlineColorArgb = argb) } },
+      onColorSelected = { argb -> onUpdateConfig { it.copy(activeThemeId = "custom", cursorOutlineColorArgb = argb) } },
     )
 
     PillSwitchRow(
       title = "Center Crosshair Guides",
       subtitle = "Display subtle concentric tracking rings inside the circle",
       checked = config.padShowCrosshair,
-      onCheckedChange = { show -> onUpdateConfig { it.copy(padShowCrosshair = show) } },
+      onCheckedChange = { show -> onUpdateConfig { it.copy(activeThemeId = "custom", padShowCrosshair = show) } },
     )
 
+    // 5. Orbit Quick Action Pills Style & Slots
     PillSwitchRow(
       title = "Orbit Quick Action Pills",
       subtitle = "Attach 3 tiny satellite buttons around the pad edge",
       checked = config.padShowOrbitButtons,
-      onCheckedChange = { show -> onUpdateConfig { it.copy(padShowOrbitButtons = show) } },
+      onCheckedChange = { show -> onUpdateConfig { it.copy(activeThemeId = "custom", padShowOrbitButtons = show) } },
     )
     if (config.padShowOrbitButtons) {
+      Text(
+        text = "Orbit Pill Finish",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+      )
+      PillChoiceGroup(
+        options = OrbitPillStyle.entries,
+        selected = config.orbitPillStyle,
+        labelProvider = { it.label },
+        selectedDescription = config.orbitPillStyle.description,
+        onSelect = { style -> onUpdateConfig { it.copy(activeThemeId = "custom", orbitPillStyle = style) } },
+      )
       ActionSelectorPillRow(
         title = "Top Orbit Pill",
         currentAction = config.orbitTopAction,
@@ -598,6 +868,155 @@ private fun ColorsAndStyleCard(
         currentAction = config.orbitBottomAction,
         onActionSelected = { act -> onUpdateConfig { it.copy(orbitBottomAction = act) } },
       )
+    }
+
+    // 6. Save Current Mix Button
+    OutlinedButton(
+      onClick = {
+        editingExistingCustom = false
+        studioInitialTheme = config.snapshotAsCustomTheme(
+          id = "custom_${UUID.randomUUID().toString().take(8)}",
+          name = activeTheme?.let { if (it.isBuiltIn) "${it.name} Mix" else it.name } ?: "My Custom Theme",
+        )
+      },
+      shape = CircleShape,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(modifier = Modifier.width(8.dp))
+      Text("Save Current Look as Custom Theme")
+    }
+  }
+
+  val draftForSheet = studioInitialTheme
+  if (draftForSheet != null) {
+    ThemeStudioBottomSheet(
+      initialTheme = draftForSheet,
+      editingExisting = editingExistingCustom,
+      onSaveAndApply = { saved ->
+        onUpdateConfig { current ->
+          val nextList = if (current.customThemes.any { it.id == saved.id }) {
+            current.customThemes.map { if (it.id == saved.id) saved else it }
+          } else {
+            listOf(saved) + current.customThemes
+          }
+          current.copy(customThemes = nextList).applyTheme(saved)
+        }
+        studioInitialTheme = null
+      },
+      onDeleteTheme = { toDelete ->
+        onUpdateConfig { current ->
+          val remaining = current.customThemes.filterNot { it.id == toDelete.id }
+          val fallback = ZReachThemes.builtIn.first()
+          val updated = if (current.activeThemeId == toDelete.id) {
+            current.copy(customThemes = remaining).applyTheme(fallback)
+          } else {
+            current.copy(customThemes = remaining)
+          }
+          scope.launch(Dispatchers.IO) {
+            ThemeImageStorage.cleanupUnreferencedImages(context, updated)
+          }
+          updated
+        }
+        studioInitialTheme = null
+      },
+      onDismiss = { studioInitialTheme = null },
+    )
+  }
+}
+
+@Composable
+private fun ThemeGalleryTile(
+  theme: PadCursorTheme,
+  selected: Boolean,
+  onSelect: () -> Unit,
+  onEdit: (() -> Unit)? = null,
+) {
+  Surface(
+    shape = RoundedCornerShape(22.dp),
+    color = if (selected) {
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+    } else {
+      MaterialTheme.colorScheme.surfaceContainer
+    },
+    border = if (selected) {
+      BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+      BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+    },
+    modifier = Modifier
+      .width(154.dp)
+      .clip(RoundedCornerShape(22.dp))
+      .clickable(onClick = onSelect),
+  ) {
+    Column(
+      modifier = Modifier.padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          PadThemeCanvasPreview(
+            theme = theme,
+            showRimDash = false,
+            padRadiusFraction = 0.36f,
+            modifier = Modifier.size(44.dp),
+          )
+          CursorThemeCanvasPreview(
+            theme = theme,
+            cursorSizeDp = 19f,
+            centeredHotspot = true,
+            modifier = Modifier.size(28.dp),
+          )
+        }
+        if (onEdit != null) {
+          Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier
+              .size(26.dp)
+              .clip(CircleShape)
+              .clickable(onClick = onEdit),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = "Edit theme",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp),
+              )
+            }
+          }
+        }
+      }
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = theme.name,
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = theme.subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+          } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+          },
+          minLines = 2,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
   }
 }

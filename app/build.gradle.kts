@@ -41,8 +41,8 @@ android {
     applicationId = "com.zreach.app"
     minSdk = 29
     targetSdk = 36
-    versionCode = 9
-    versionName = "1.0.8"
+    versionCode = 10
+    versionName = "1.0.9"
   }
 
   signingConfigs {

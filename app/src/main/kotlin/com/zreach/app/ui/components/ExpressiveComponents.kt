@@ -1249,7 +1249,7 @@ private val zReachSettingsDirectory = listOf(
   SettingDirectoryItem("Pad Size & Cursor Speed", "Pad diameter, cursor size, speed, acceleration curve, tap deadzone", SettingsTab.PAD_STYLE, "diameter size speed sensitivity acceleration deadzone slop"),
   SettingDirectoryItem("Rim Continuous Glide", "Hold thumb near the outer ring to glide across wide screens", SettingsTab.PAD_STYLE, "rim glide continuous edge"),
   SettingDirectoryItem("Opacity & Idle Auto-Fade", "Active/idle opacity, cursor opacity, timeout, hide cursor or screenshot overlays", SettingsTab.PAD_STYLE, "opacity fade idle transparent dim hide cursor timeout screenshot"),
-  SettingDirectoryItem("Colors, Visual Styles & Orbit Pills", "Pad fill, accent, cursor color, outline, crosshair, 3 orbit quick pills", SettingsTab.PAD_STYLE, "color swatch green blue cyan crosshair orbit pill style"),
+  SettingDirectoryItem("Colors, Themes, Images & Orbit Pills", "12 built-in themes, custom theme creator, pad/cursor images, gradients, shapes & orbit pills", SettingsTab.PAD_STYLE, "theme preset custom image photo wallpaper gallery gradient chrome aurora neon glow dart reticle medallion orbit pill style color"),
   SettingDirectoryItem("Single Tap (Click)", "Action on tap & instant single-tap response toggle", SettingsTab.GESTURES, "tap click single instant"),
   SettingDirectoryItem("Double Tap & Drag", "Double-click action, detection window ms, double-tap & hold to drag", SettingsTab.GESTURES, "double click tap drag hold window"),
   SettingDirectoryItem("Tap & Hold (Long Press)", "Long press action and hold trigger delay ms", SettingsTab.GESTURES, "long press hold radial menu drag lock delay"),

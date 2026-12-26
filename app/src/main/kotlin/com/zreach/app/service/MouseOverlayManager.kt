@@ -62,6 +62,7 @@ class MouseOverlayManager(
   private var isTouching = false
   private var radialMenuVisible = false
   private var lastOverlayError: String? = null
+  private var overlayGeneration = 0L
 
   private var padCenterX = 0f
   private var padCenterY = 0f
@@ -160,6 +161,14 @@ class MouseOverlayManager(
     cursorView.visibility = View.VISIBLE
     padContainer.visibility = View.VISIBLE
     collapsedPillView.visibility = View.VISIBLE
+    if (visible) {
+      if (minimized && config.collapsedPillEnabled) {
+        collapsedPillView.playEnterAnimation()
+      } else {
+        padContainer.playEnterAnimation()
+      }
+      cursorView.playEnterAnimation()
+    }
   }
 
   private fun isViewPresent(view: View): Boolean {
@@ -310,7 +319,9 @@ class MouseOverlayManager(
       return
     }
 
-    // Ensure clean state before re-attaching (prevents duplicate WindowManager.addView crashes)
+    // Cancel pending hide animations and ensure clean WindowManager state before re-attaching
+    overlayGeneration++
+    cancelAllViewAnimations()
     detachAllOverlays()
     gestureDispatcher.cancelActiveScroll()
     gestureDispatcher.cancelActiveDrag()
@@ -347,11 +358,13 @@ class MouseOverlayManager(
     padContainer.updateModeStates(dragLock = false, scrollMode = false, repositionMode = false)
 
     attachWithFallback(desiredType)
+    padContainer.playEnterAnimation()
+    cursorView.playEnterAnimation()
     scheduleIdleTimer()
     publishAttachmentStatus()
   }
 
-  fun hide() {
+  fun hide(immediate: Boolean = false) {
     val hasAnyView = visible ||
       isViewPresent(cursorView) ||
       isViewPresent(padContainer) ||
@@ -359,18 +372,16 @@ class MouseOverlayManager(
       isViewPresent(radialMenuView)
     if (!hasAnyView) return
 
+    val gen = ++overlayGeneration
+    val wasHiddenForScreenshot = hiddenForScreenshot
     visible = false
     isTouching = false
     hiddenForScreenshot = false
     handler.removeCallbacksAndMessages(null)
-    cursorView.visibility = View.VISIBLE
-    padContainer.visibility = View.VISIBLE
-    collapsedPillView.visibility = View.VISIBLE
     gestureDispatcher.cancelActiveScroll()
     gestureDispatcher.cancelActiveDrag()
     handleEngineEvents(engine.clearActiveModes())
-    dismissRadialMenu()
-    detachAllOverlays()
+
     ZReachRuntimeBus.updateRuntimeStatus {
       it.copy(
         overlayVisible = false,
@@ -382,11 +393,51 @@ class MouseOverlayManager(
         repositionModeActive = false,
       )
     }
+
+    if (immediate || wasHiddenForScreenshot) {
+      dismissRadialMenu(immediate = true)
+      cancelAllViewAnimations()
+      cursorView.visibility = View.VISIBLE
+      padContainer.visibility = View.VISIBLE
+      collapsedPillView.visibility = View.VISIBLE
+      detachAllOverlays()
+      return
+    }
+
+    dismissRadialMenu(immediate = false)
+    val slideDir = if (config.collapsedPillSide == EdgeSide.RIGHT) 1f else -1f
+    val padTarget = if (minimized && isViewPresent(collapsedPillView)) collapsedPillView else padContainer
+    var remaining = 0
+    fun onExitFinished() {
+      remaining--
+      if (remaining <= 0 && overlayGeneration == gen && !visible) {
+        cursorView.visibility = View.VISIBLE
+        padContainer.visibility = View.VISIBLE
+        collapsedPillView.visibility = View.VISIBLE
+        cancelAllViewAnimations()
+        detachAllOverlays()
+      }
+    }
+    if (isViewPresent(cursorView)) {
+      remaining++
+      cursorView.playExitAnimation { onExitFinished() }
+    }
+    if (isViewPresent(padTarget)) {
+      remaining++
+      if (padTarget === collapsedPillView) {
+        collapsedPillView.playExitAnimation { onExitFinished() }
+      } else {
+        padContainer.playExitAnimation(slideDirectionX = slideDir) { onExitFinished() }
+      }
+    }
+    if (remaining == 0) {
+      detachAllOverlays()
+    }
   }
 
   fun reattach() {
     val wasVisible = visible
-    hide()
+    hide(immediate = true)
     if (wasVisible) {
       show()
     }
@@ -398,11 +449,39 @@ class MouseOverlayManager(
     minimized = collapse
     if (!collapse) keyboardAutoMinimized = false
     if (visible) {
+      val gen = ++overlayGeneration
       dismissRadialMenu()
-      layoutOverlays()
-      attachPadOrPill()
-      if (!minimized) scheduleIdleTimer()
-      publishAttachmentStatus()
+      if (collapse) {
+        val slideDir = if (config.collapsedPillSide == EdgeSide.RIGHT) 1f else -1f
+        val applyCollapse = {
+          if (overlayGeneration == gen && visible && minimized) {
+            layoutOverlays()
+            attachPadOrPill()
+            collapsedPillView.playEnterAnimation()
+            publishAttachmentStatus()
+          }
+        }
+        if (isViewPresent(padContainer) && !hiddenForScreenshot) {
+          padContainer.playExitAnimation(slideDirectionX = slideDir) { applyCollapse() }
+        } else {
+          applyCollapse()
+        }
+      } else {
+        val applyExpand = {
+          if (overlayGeneration == gen && visible && !minimized) {
+            layoutOverlays()
+            attachPadOrPill()
+            padContainer.playEnterAnimation()
+            scheduleIdleTimer()
+            publishAttachmentStatus()
+          }
+        }
+        if (isViewPresent(collapsedPillView) && !hiddenForScreenshot) {
+          collapsedPillView.playExitAnimation { applyExpand() }
+        } else {
+          applyExpand()
+        }
+      }
     } else {
       ZReachRuntimeBus.updateRuntimeStatus { it.copy(minimizedToPill = minimized) }
     }
@@ -447,7 +526,21 @@ class MouseOverlayManager(
     onPersistPosition(flippedXPct, currentYPct, isLandscape, newSide)
     if (visible) {
       layoutOverlays()
+      if (!hiddenForScreenshot) {
+        if (minimized && config.collapsedPillEnabled) {
+          collapsedPillView.playEnterAnimation()
+        } else {
+          padContainer.playSideSwapAnimation(movedToRight = newSide == EdgeSide.RIGHT)
+        }
+      }
     }
+  }
+
+  private fun cancelAllViewAnimations() {
+    padContainer.cancelAnimations()
+    collapsedPillView.cancelAnimations()
+    cursorView.cancelAnimations()
+    radialMenuView.cancelAnimations()
   }
 
   fun setTemporaryTouchPassThrough(passThrough: Boolean) {
@@ -817,10 +910,19 @@ class MouseOverlayManager(
     attachViewSafe(radialMenuView, radialParams)
   }
 
-  private fun dismissRadialMenu() {
+  private fun dismissRadialMenu(immediate: Boolean = false) {
     if (!radialMenuVisible) return
     radialMenuVisible = false
-    detachViewSafe(radialMenuView)
+    if (immediate) {
+      radialMenuView.cancelAnimations()
+      detachViewSafe(radialMenuView)
+    } else {
+      radialMenuView.playDismissAnimation {
+        if (!radialMenuVisible) {
+          detachViewSafe(radialMenuView)
+        }
+      }
+    }
   }
 
   private fun computeSafePadBounds(): Array<Float> {

@@ -229,11 +229,16 @@ fun InteractivePadSandboxCard(
           val padYOffset = ((boxH - previewPadPx) * config.padYPct).roundToInt()
             .coerceIn(12, (boxH - previewPadPx - 12).roundToInt().coerceAtLeast(12))
 
-          val padFill = Color(config.padFillColorArgb)
-          val padAccent = Color(config.padAccentColorArgb)
-          val padAlpha = if (isTouching) config.padActiveOpacity else config.padActiveOpacity * 0.92f
-
-          Canvas(
+          PadThemeCanvasPreview(
+            theme = config.asDisplayTheme(),
+            showRimDash = config.rimScrollEnabled,
+            isTouching = isTouching,
+            thumbLocalX = thumbLocalX,
+            thumbLocalY = thumbLocalY,
+            orbitTopAction = PadAction.NONE,
+            orbitSideAction = PadAction.NONE,
+            orbitBottomAction = PadAction.NONE,
+            padRadiusFraction = 0.48f,
             modifier = Modifier
               .offset { IntOffset(padXOffset, padYOffset) }
               .size(previewPadDp.dp)
@@ -305,130 +310,21 @@ fun InteractivePadSandboxCard(
                   else -> false
                 }
               },
-          ) {
-            val r = size.minDimension * 0.5f - 2.dp.toPx()
-            val c = Offset(size.width * 0.5f, size.height * 0.5f)
-            val effectiveFillAlpha = when (config.padVisualStyle) {
-              PadVisualStyle.MINIMAL_OUTLINE -> 0.24f * padAlpha
-              else -> 0.84f * padAlpha
-            }
-
-            drawCircle(color = padFill.copy(alpha = effectiveFillAlpha), radius = r, center = c)
-
-            if (config.padVisualStyle == PadVisualStyle.NEON_GLOW) {
-              drawCircle(
-                color = padAccent.copy(alpha = 0.35f * padAlpha),
-                radius = r,
-                center = c,
-                style = Stroke(width = 5.dp.toPx()),
-              )
-            }
-
-            if (config.rimScrollEnabled) {
-              drawCircle(
-                color = padAccent.copy(alpha = 0.32f),
-                radius = r * 0.84f,
-                center = c,
-                style = Stroke(
-                  width = 1.2.dp.toPx(),
-                  pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f)),
-                ),
-              )
-            }
-
-            if (config.padShowCrosshair) {
-              drawCircle(
-                color = padAccent.copy(alpha = 0.25f),
-                radius = r * 0.42f,
-                center = c,
-                style = Stroke(width = 1.dp.toPx()),
-              )
-              val len = r * 0.24f
-              drawLine(padAccent.copy(alpha = 0.25f), Offset(c.x - len, c.y), Offset(c.x + len, c.y), 1.dp.toPx())
-              drawLine(padAccent.copy(alpha = 0.25f), Offset(c.x, c.y - len), Offset(c.x, c.y + len), 1.dp.toPx())
-            }
-
-            drawCircle(
-              color = padAccent.copy(alpha = padAlpha),
-              radius = r,
-              center = c,
-              style = Stroke(width = 2.dp.toPx()),
-            )
-
-            if (isTouching && thumbLocalX >= 0f) {
-              drawCircle(
-                color = padAccent.copy(alpha = 0.3f),
-                radius = 16.dp.toPx(),
-                center = Offset(thumbLocalX, thumbLocalY),
-              )
-              drawCircle(
-                color = padAccent,
-                radius = 5.dp.toPx(),
-                center = Offset(thumbLocalX, thumbLocalY),
-              )
-            }
-          }
+          )
 
           // Virtual live cursor overlay inside sandbox
-          val cursorColor = Color(config.cursorColorArgb).copy(alpha = config.cursorOpacity)
-          val outlineColor = Color(config.cursorOutlineColorArgb).copy(alpha = config.cursorOpacity)
-          Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = sandboxCursorX.coerceIn(8f, size.width - 8f)
-            val cy = sandboxCursorY.coerceIn(8f, size.height - 8f)
-            val s = (config.cursorSizeDp * 0.85f).dp.toPx()
-
-            if (dragLock) {
-              drawCircle(
-                color = Color(0xFFFF7A8A),
-                radius = s * 0.56f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 2.dp.toPx()),
-              )
-            }
-
-            when (config.cursorStyle) {
-              CursorStyle.POINTER_ARROW -> {
-                val h = s * 0.92f
-                val w = s * 0.66f
-                val p = Path().apply {
-                  moveTo(cx, cy)
-                  lineTo(cx, cy + h)
-                  lineTo(cx + w * 0.36f, cy + h * 0.74f)
-                  lineTo(cx + w * 0.62f, cy + h * 1.05f)
-                  lineTo(cx + w * 0.80f, cy + h * 0.95f)
-                  lineTo(cx + w * 0.54f, cy + h * 0.65f)
-                  lineTo(cx + w, cy + h * 0.62f)
-                  close()
-                }
-                drawPath(p, color = cursorColor)
-                drawPath(p, color = outlineColor, style = Stroke(width = 1.6.dp.toPx()))
-              }
-
-              CursorStyle.PRECISION_RING -> {
-                drawCircle(outlineColor, radius = s * 0.4f, center = Offset(cx, cy), style = Stroke(3.4.dp.toPx()))
-                drawCircle(cursorColor, radius = s * 0.4f, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
-                drawCircle(cursorColor, radius = s * 0.12f, center = Offset(cx, cy))
-              }
-
-              CursorStyle.CROSSHAIR -> {
-                val r = s * 0.44f
-                val g = s * 0.14f
-                drawLine(outlineColor, Offset(cx - r, cy), Offset(cx - g, cy), 3.2.dp.toPx())
-                drawLine(outlineColor, Offset(cx + g, cy), Offset(cx + r, cy), 3.2.dp.toPx())
-                drawLine(outlineColor, Offset(cx, cy - r), Offset(cx, cy - g), 3.2.dp.toPx())
-                drawLine(outlineColor, Offset(cx, cy + g), Offset(cx, cy + r), 3.2.dp.toPx())
-                drawLine(cursorColor, Offset(cx - r, cy), Offset(cx - g, cy), 1.8.dp.toPx())
-                drawLine(cursorColor, Offset(cx + g, cy), Offset(cx + r, cy), 1.8.dp.toPx())
-                drawLine(cursorColor, Offset(cx, cy - r), Offset(cx, cy - g), 1.8.dp.toPx())
-                drawLine(cursorColor, Offset(cx, cy + g), Offset(cx, cy + r), 1.8.dp.toPx())
-              }
-
-              CursorStyle.MINIMAL_DOT -> {
-                drawCircle(cursorColor, radius = s * 0.25f, center = Offset(cx, cy))
-                drawCircle(outlineColor, radius = s * 0.25f, center = Offset(cx, cy), style = Stroke(1.8.dp.toPx()))
-              }
-            }
-          }
+          val cursorPt = Offset(
+            sandboxCursorX.coerceIn(8f, (boxW - 8f).coerceAtLeast(8f)),
+            sandboxCursorY.coerceIn(8f, (boxH - 8f).coerceAtLeast(8f)),
+          )
+          CursorThemeCanvasPreview(
+            theme = config.asDisplayTheme(),
+            cursorSizeDp = (config.cursorSizeDp * 0.85f).coerceIn(14f, 44f),
+            dragLock = dragLock,
+            scrollMode = scrollMode,
+            hotspotOffset = cursorPt,
+            modifier = Modifier.fillMaxSize(),
+          )
         }
       }
     }
