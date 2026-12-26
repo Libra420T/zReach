@@ -203,4 +203,85 @@ class TouchpadGestureEngineTest {
     assertFalse(engine.scrollModeActive)
     assertTrue(toggleOffEvents.any { it is EngineEvent.EndScroll })
   }
+
+  @Test
+  fun updateDimensions_preservesCursorProportionOnRotation() {
+    val engine = createEngine()
+    engine.setCursorPosition(1600f, 440f) // 80% X, 20% Y on 2000x2200
+
+    engine.updateDimensions(
+      screenWidthPx = 2200f,
+      screenHeightPx = 2000f,
+      density = 3f,
+      padDiameterDp = 164f,
+    )
+
+    assertEquals(1760f, engine.cursorX, 0.5f)
+    assertEquals(400f, engine.cursorY, 0.5f)
+  }
+
+  @Test
+  fun tapExitsScrollMode_exitsScrollWithoutPerformingClickAction() {
+    val engine = createEngine()
+    val cfg = ZReachConfig(
+      tapExitsScrollMode = true,
+      singleTapAction = PadAction.TAP_AT_CURSOR,
+      doubleTapAction = PadAction.NAV_BACK,
+    )
+    engine.toggleScrollMode()
+    assertTrue(engine.scrollModeActive)
+
+    engine.onDown(240f, 240f, 1400f, 1600f, 100L, cfg)
+    val upEvents = engine.onUp(240f, 240f, 140L, cfg)
+
+    assertFalse(engine.scrollModeActive)
+    assertTrue(upEvents.none { it is EngineEvent.ExecuteAction })
+  }
+
+  @Test
+  fun scrollModeQuickFlick_emitsFlingMomentumWhenEnabledAndZeroWhenDisabled() {
+    val engine = createEngine()
+    val cfgWithMomentum = ZReachConfig(
+      scrollSpeed = 2.0f,
+      naturalScroll = false,
+      scrollMomentumEnabled = true,
+    )
+    engine.toggleScrollMode()
+
+    engine.onDown(240f, 240f, 1400f, 1600f, 100L, cfgWithMomentum)
+    engine.onMove(240f, 280f, 1400f, 1640f, 114L, cfgWithMomentum)
+    engine.onMove(240f, 360f, 1400f, 1720f, 126L, cfgWithMomentum)
+    val endWithMomentum = engine.onUp(240f, 360f, 134L, cfgWithMomentum)
+      .filterIsInstance<EngineEvent.EndScroll>()
+      .single()
+
+    assertTrue(endWithMomentum.flingDy < -100f)
+    assertEquals(0f, endWithMomentum.flingDx, 0.001f)
+
+    val cfgNoMomentum = cfgWithMomentum.copy(scrollMomentumEnabled = false)
+    engine.onDown(240f, 240f, 1400f, 1600f, 500L, cfgNoMomentum)
+    engine.onMove(240f, 280f, 1400f, 1640f, 514L, cfgNoMomentum)
+    engine.onMove(240f, 360f, 1400f, 1720f, 526L, cfgNoMomentum)
+    val endWithoutMomentum = engine.onUp(240f, 360f, 534L, cfgNoMomentum)
+      .filterIsInstance<EngineEvent.EndScroll>()
+      .single()
+
+    assertEquals(0f, endWithoutMomentum.flingDy, 0.001f)
+  }
+
+  @Test
+  fun scrollModePausedRelease_suppressesFlingMomentum() {
+    val engine = createEngine()
+    val cfg = ZReachConfig(scrollSpeed = 2.0f, scrollMomentumEnabled = true)
+    engine.toggleScrollMode()
+
+    engine.onDown(240f, 240f, 1400f, 1600f, 100L, cfg)
+    engine.onMove(240f, 290f, 1400f, 1650f, 116L, cfg)
+    engine.onMove(240f, 360f, 1400f, 1720f, 132L, cfg)
+    val endPaused = engine.onUp(240f, 360f, 260L, cfg)
+      .filterIsInstance<EngineEvent.EndScroll>()
+      .single()
+
+    assertEquals(0f, endPaused.flingDy, 0.001f)
+  }
 }

@@ -145,6 +145,7 @@ class ZReachAccessibilityService : AccessibilityService() {
           ServiceCommand.ToggleMinimizedPill -> overlayManager.toggleMinimized()
           ServiceCommand.EnterRepositionMode -> overlayManager.enterRepositionMode()
           ServiceCommand.CenterCursor -> overlayManager.centerCursor()
+          ServiceCommand.SwapPadSide -> overlayManager.swapPadSide()
           ServiceCommand.ReattachOverlay -> {
             overlayManager.hide()
             foldMonitor.refresh()
@@ -276,6 +277,10 @@ class ZReachAccessibilityService : AccessibilityService() {
     }
   }
 
+  private var lastTileVisible: Boolean? = null
+  private var lastTilePaused: Boolean? = null
+  private var lastTilePostureLabel: String? = null
+
   private fun toggleManualPause() {
     manualPaused = !manualPaused
     ZReachRuntimeBus.updateRuntimeStatus { it.copy(manualPaused = manualPaused) }
@@ -332,12 +337,23 @@ class ZReachAccessibilityService : AccessibilityService() {
       ),
     )
 
+    overlayManager.updateFoldPosture(posture)
     if (shouldShow) {
       overlayManager.show()
     } else {
       overlayManager.hide()
     }
     updateStatusNotification(posture.label, shouldShow, reason)
+    if (
+      lastTileVisible != shouldShow ||
+      lastTilePaused != manualPaused ||
+      lastTilePostureLabel != posture.label
+    ) {
+      lastTileVisible = shouldShow
+      lastTilePaused = manualPaused
+      lastTilePostureLabel = posture.label
+      ZReachTileService.requestTileRefresh(this)
+    }
   }
 
   private fun updateImeHeightFromWindows() {

@@ -1,5 +1,7 @@
 package com.zreach.app.service
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -93,5 +95,14 @@ class ZReachTileService : TileService() {
       }
     }
     tile.updateTile()
+  }
+
+  companion object {
+    fun requestTileRefresh(context: Context) {
+      val appCtx = context.applicationContext
+      runCatching {
+        requestListeningState(appCtx, ComponentName(appCtx, ZReachTileService::class.java))
+      }
+    }
   }
 }

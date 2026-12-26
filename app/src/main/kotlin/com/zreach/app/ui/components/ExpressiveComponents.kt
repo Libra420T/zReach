@@ -1242,23 +1242,23 @@ private data class SettingDirectoryItem(
 
 private val zReachSettingsDirectory = listOf(
   SettingDirectoryItem("Fold Activation Mode", "Unfolded Only, Flat Unfolded, Always Active, or Manual", SettingsTab.OVERVIEW, "fold activation unfolded flat always manual"),
-  SettingDirectoryItem("Quick Fold Profiles", "1-tap presets for Right Thumb, Left-Handed, Stealth, Neon, Tabletop", SettingsTab.OVERVIEW, "preset profile stealth neon left hand"),
+  SettingDirectoryItem("Quick Fold Profiles", "1-tap presets plus Swap Side, Center, and Pill quick actions", SettingsTab.OVERVIEW, "preset profile stealth neon left hand swap side mirror"),
   SettingDirectoryItem("Live Interactive Playground", "Test pointer steering, clicking, and smooth scrolling safely in-app", SettingsTab.OVERVIEW, "sandbox playground test preview"),
-  SettingDirectoryItem("Pad Position & Snapping", "Presets, X/Y sliders, edge margin, lock position, landscape memory", SettingsTab.PAD_STYLE, "position left right top bottom edge margin lock snap landscape"),
+  SettingDirectoryItem("Pad Position & Snapping", "Presets, X/Y sliders, edge margin, swap side, lock position, landscape memory", SettingsTab.PAD_STYLE, "position left right top bottom edge margin lock snap landscape swap mirror"),
   SettingDirectoryItem("Collapsible Edge Pill Handle", "Minimize pad into an edge handle & pick Left/Right dock edge", SettingsTab.PAD_STYLE, "pill collapse minimize edge handle"),
   SettingDirectoryItem("Pad Size & Cursor Speed", "Pad diameter, cursor size, speed, acceleration curve, tap deadzone", SettingsTab.PAD_STYLE, "diameter size speed sensitivity acceleration deadzone slop"),
   SettingDirectoryItem("Rim Continuous Glide", "Hold thumb near the outer ring to glide across wide screens", SettingsTab.PAD_STYLE, "rim glide continuous edge"),
-  SettingDirectoryItem("Opacity & Idle Auto-Fade", "Active pad opacity, idle dimmed opacity, cursor opacity, timeout, auto-hide", SettingsTab.PAD_STYLE, "opacity fade idle transparent dim hide cursor timeout"),
+  SettingDirectoryItem("Opacity & Idle Auto-Fade", "Active/idle opacity, cursor opacity, timeout, hide cursor or screenshot overlays", SettingsTab.PAD_STYLE, "opacity fade idle transparent dim hide cursor timeout screenshot"),
   SettingDirectoryItem("Colors, Visual Styles & Orbit Pills", "Pad fill, accent, cursor color, outline, crosshair, 3 orbit quick pills", SettingsTab.PAD_STYLE, "color swatch green blue cyan crosshair orbit pill style"),
   SettingDirectoryItem("Single Tap (Click)", "Action on tap & instant single-tap response toggle", SettingsTab.GESTURES, "tap click single instant"),
   SettingDirectoryItem("Double Tap & Drag", "Double-click action, detection window ms, double-tap & hold to drag", SettingsTab.GESTURES, "double click tap drag hold window"),
   SettingDirectoryItem("Tap & Hold (Long Press)", "Long press action and hold trigger delay ms", SettingsTab.GESTURES, "long press hold radial menu drag lock delay"),
-  SettingDirectoryItem("Scroll Mode, Rim Scroll & Haptics", "Outer rim scroll, scroll speed, natural scroll direction, vibration strength", SettingsTab.GESTURES, "scroll rim speed natural direction haptic vibration"),
+  SettingDirectoryItem("Scroll Mode, Momentum, Rim Scroll & Haptics", "Outer rim scroll, momentum fling, tap-to-exit scroll, speed, direction, vibration", SettingsTab.GESTURES, "scroll rim momentum fling tap exit speed natural direction haptic vibration"),
   SettingDirectoryItem("Permissions & Restricted Guide", "Accessibility Service, Display Over Other Apps, Battery, Notifications", SettingsTab.FOLD_SYSTEM, "permission accessibility overlay battery notification sideload"),
   SettingDirectoryItem("Detected Hardware & Form Factor", "Brand, hardware & model identifier, form-factor override & 1-tap auto-tune", SettingsTab.FOLD_SYSTEM, "device brand model hardware samsung google pixel motorola razr oneplus xiaomi oppo vivo honor lenovo flip tablet form factor auto tune"),
   SettingDirectoryItem("Overlay Window Engine", "Auto (Smart), Accessibility Layer, App Overlay & live attach status", SettingsTab.FOLD_SYSTEM, "overlay window engine auto smart accessibility layer attach"),
-  SettingDirectoryItem("Fold Threshold, Camera, Keyboard & Exclusions", "Min unfolded dp threshold, auto-pause in camera & excluded apps, keyboard behavior", SettingsTab.FOLD_SYSTEM, "threshold width dp keyboard exclude block pause camera apps gaming"),
-  SettingDirectoryItem("Theme, JSON Backup & Reset", "System/Dark/Light theme, Material You dynamic colors, Export/Import JSON, Reset", SettingsTab.FOLD_SYSTEM, "theme dark light dynamic colors export import backup reset"),
+  SettingDirectoryItem("Fold Threshold, Tabletop Dock, Camera & Exclusions", "Min unfolded dp, tabletop lower-half dock, auto-pause camera & apps, keyboard", SettingsTab.FOLD_SYSTEM, "threshold width dp tabletop flex hinge dock keyboard exclude block pause camera apps"),
+  SettingDirectoryItem("Theme, JSON Backup, Updates & Reset", "System/Dark/Light theme, Material You, Export/Import JSON, GitHub Releases, Reset", SettingsTab.FOLD_SYSTEM, "theme dark light dynamic colors export import backup reset github releases update version"),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -633,6 +633,12 @@ private fun FoldAndKeyboardCard(
       checked = config.allowInLandscape,
       onCheckedChange = { allow -> onUpdateConfig { it.copy(allowInLandscape = allow) } },
     )
+    PillSwitchRow(
+      title = "Dock Below Hinge in Tabletop Mode",
+      subtitle = "Keep thumb pad in the lower screen half when folded halfway",
+      checked = config.flexAutoDockLowerHalf,
+      onCheckedChange = { dock -> onUpdateConfig { it.copy(flexAutoDockLowerHalf = dock) } },
+    )
 
     Text(
       text = "When Keyboard Opens",
@@ -915,6 +921,19 @@ private fun ThemeAndBackupCard(
         containerColor = StatusGood.copy(alpha = 0.18f),
         contentColor = StatusGood,
       )
+    }
+
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    FilledTonalButton(
+      onClick = {
+        runCatching {
+          uriHandler.openUri("https://github.com/Libra420T/zReach/releases")
+        }
+      },
+      shape = CircleShape,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text("Check GitHub Releases (v${BuildConfig.VERSION_NAME})")
     }
 
     Text(

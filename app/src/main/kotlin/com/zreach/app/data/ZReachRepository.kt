@@ -105,6 +105,7 @@ sealed interface ServiceCommand {
   data object ToggleManualPause : ServiceCommand
   data object ToggleMinimizedPill : ServiceCommand
   data object EnterRepositionMode : ServiceCommand
+  data object SwapPadSide : ServiceCommand
   data object CenterCursor : ServiceCommand
   data object ReattachOverlay : ServiceCommand
 }

@@ -32,6 +32,7 @@ class RadialMenuView(
     PadAction.NAV_RECENTS,
     PadAction.TOGGLE_DRAG_LOCK,
     PadAction.TOGGLE_SCROLL_MODE,
+    PadAction.SWAP_PAD_SIDE,
     PadAction.REPOSITION_PAD,
     PadAction.TAKE_SCREENSHOT,
     PadAction.MINIMIZE_PAD,

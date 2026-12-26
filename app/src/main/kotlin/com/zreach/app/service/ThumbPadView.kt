@@ -384,6 +384,7 @@ class ThumbPadContainerView(
       PadAction.TOGGLE_SCROLL_MODE -> R.drawable.ic_orbit_scroll
       PadAction.TOGGLE_DRAG_LOCK -> R.drawable.ic_orbit_drag
       PadAction.REPOSITION_PAD -> R.drawable.ic_orbit_move
+      PadAction.SWAP_PAD_SIDE -> R.drawable.ic_orbit_swap
       PadAction.RADIAL_QUICK_MENU -> R.drawable.ic_orbit_menu
       PadAction.TAKE_SCREENSHOT -> R.drawable.ic_orbit_screenshot
       else -> R.drawable.ic_orbit_dot

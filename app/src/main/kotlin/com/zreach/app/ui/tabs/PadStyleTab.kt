@@ -498,6 +498,12 @@ private fun OpacityFadeCard(
       checked = config.hideCursorWhenIdle,
       onCheckedChange = { hide -> onUpdateConfig { it.copy(hideCursorWhenIdle = hide) } },
     )
+    PillSwitchRow(
+      title = "Hide Pad During Screenshots",
+      subtitle = "Briefly hide the thumb pad & cursor while capturing screenshots",
+      checked = config.hideOverlayOnScreenshot,
+      onCheckedChange = { hide -> onUpdateConfig { it.copy(hideOverlayOnScreenshot = hide) } },
+    )
   }
 }
 

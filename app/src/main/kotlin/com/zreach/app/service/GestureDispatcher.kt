@@ -43,6 +43,8 @@ class GestureDispatcher(
   private var pendingScrollDeltaX: Float = 0f
   private var pendingScrollDeltaY: Float = 0f
   private var pendingScrollEnd: Boolean = false
+  private var pendingEndFlingDx: Float = 0f
+  private var pendingEndFlingDy: Float = 0f
   private var pendingReanchorDelta: Pair<Float, Float>? = null
   private var lockedScrollAxis: Int = 0 // 0 = unlocked, 1 = vertical, 2 = horizontal
 
@@ -207,11 +209,14 @@ class GestureDispatcher(
     }
   }
 
-  fun endScroll() {
+  fun endScroll(flingDx: Float = 0f, flingDy: Float = 0f) {
     if (activeScrollStroke == null && !scrollInFlight) {
       resetScrollState()
       return
     }
+    val (lockedFlingX, lockedFlingY) = applyScrollAxisLock(flingDx, flingDy)
+    pendingEndFlingDx = lockedFlingX
+    pendingEndFlingDy = lockedFlingY
     pendingScrollEnd = true
     pendingReanchorDelta = null
     if (!scrollInFlight) {
@@ -246,17 +251,18 @@ class GestureDispatcher(
     val stroke = activeScrollStroke ?: return
     if (scrollInFlight) return
 
-    val pdx = pendingScrollDeltaX
-    val pdy = pendingScrollDeltaY
     val shouldEnd = pendingScrollEnd
+    val pdx = pendingScrollDeltaX + if (shouldEnd) pendingEndFlingDx else 0f
+    val pdy = pendingScrollDeltaY + if (shouldEnd) pendingEndFlingDy else 0f
     val deltaMag = hypot(pdx, pdy)
+    val hasFling = shouldEnd && hypot(pendingEndFlingDx, pendingEndFlingDy) >= 4f * density
 
     if (!shouldEnd && deltaMag < 1.5f * density) {
       return
     }
 
     val safeMargin = 52f * density
-    val maxStep = 140f * density
+    val maxStep = if (hasFling) 220f * density else 140f * density
     val cappedScale = if (deltaMag > maxStep) maxStep / deltaMag else 1f
     val stepDx = pdx * cappedScale
     val stepDy = pdy * cappedScale
@@ -304,9 +310,19 @@ class GestureDispatcher(
 
     pendingScrollDeltaX = 0f
     pendingScrollDeltaY = 0f
+    pendingEndFlingDx = 0f
+    pendingEndFlingDy = 0f
 
-    val nextX = clampX(candidateX)
-    val nextY = clampY(candidateY)
+    val nextX = if (shouldEnd && outOfTravelRoom) {
+      lastScrollX
+    } else {
+      clampX(candidateX)
+    }
+    val nextY = if (shouldEnd && outOfTravelRoom) {
+      lastScrollY
+    } else {
+      clampY(candidateY)
+    }
     val path = Path().apply {
       moveTo(lastScrollX, lastScrollY)
       if (hypot(nextX - lastScrollX, nextY - lastScrollY) < 0.5f) {
@@ -319,7 +335,11 @@ class GestureDispatcher(
     lastScrollY = nextY
 
     val willContinue = !shouldEnd
-    val duration = if (willContinue) 24L else 20L
+    val duration = when {
+      willContinue -> 24L
+      hasFling && !outOfTravelRoom -> 68L
+      else -> 20L
+    }
     val nextStroke = stroke.continueStroke(path, 0L, duration, willContinue)
     activeScrollStroke = if (willContinue) nextStroke else null
     scrollInFlight = true

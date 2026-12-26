@@ -259,6 +259,18 @@ private fun ScrollAndHapticsCard(
       onCheckedChange = { nat -> onUpdateConfig { it.copy(naturalScroll = nat) } },
     )
     PillSwitchRow(
+      title = "Scroll Momentum Fling",
+      subtitle = "Extend fast flicks smoothly when releasing the pad in Scroll Mode",
+      checked = config.scrollMomentumEnabled,
+      onCheckedChange = { momentum -> onUpdateConfig { it.copy(scrollMomentumEnabled = momentum) } },
+    )
+    PillSwitchRow(
+      title = "Single Tap Exits Scroll Mode",
+      subtitle = "Tap the pad once to switch back to normal cursor steering",
+      checked = config.tapExitsScrollMode,
+      onCheckedChange = { tapExit -> onUpdateConfig { it.copy(tapExitsScrollMode = tapExit) } },
+    )
+    PillSwitchRow(
       title = "Tactile Haptic Feedback",
       subtitle = "Vibrate subtly on clicks, double-taps, long presses, and mode toggles",
       checked = config.hapticsEnabled,

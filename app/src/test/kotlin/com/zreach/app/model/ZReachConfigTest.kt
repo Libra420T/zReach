@@ -51,4 +51,44 @@ class ZReachConfigTest {
       assertTrue(applied.padActiveOpacity in 0.15f..1.0f)
     }
   }
+
+  @Test
+  fun decodeLegacyV100Json_appliesNewV108DefaultsCleanly() {
+    val legacyJson = """
+      {
+        "enabled": true,
+        "padDiameterDp": 164.0,
+        "padActiveOpacity": 0.73,
+        "singleTapAction": "TAP_AT_CURSOR"
+      }
+    """.trimIndent()
+
+    val decoded = ZReachConfigSerializer.decode(legacyJson)
+    assertTrue(decoded.isSuccess)
+    val cfg = decoded.getOrThrow()
+    assertEquals(164f, cfg.padDiameterDp, 0.01f)
+    assertEquals(true, cfg.flexAutoDockLowerHalf)
+    assertEquals(true, cfg.scrollMomentumEnabled)
+    assertEquals(false, cfg.tapExitsScrollMode)
+    assertEquals(true, cfg.hideOverlayOnScreenshot)
+  }
+
+  @Test
+  fun swapPadSideAction_roundTripsThroughSerializer() {
+    val config = ZReachConfig(
+      singleTapAction = PadAction.TAP_AT_CURSOR,
+      doubleTapAction = PadAction.SWAP_PAD_SIDE,
+      tapAndHoldAction = PadAction.SWAP_PAD_SIDE,
+      flexAutoDockLowerHalf = false,
+      scrollMomentumEnabled = false,
+      tapExitsScrollMode = true,
+      hideOverlayOnScreenshot = false,
+    )
+
+    val json = ZReachConfigSerializer.encode(config)
+    val decoded = ZReachConfigSerializer.decode(json)
+
+    assertTrue(decoded.isSuccess)
+    assertEquals(config.normalized(), decoded.getOrThrow())
+  }
 }

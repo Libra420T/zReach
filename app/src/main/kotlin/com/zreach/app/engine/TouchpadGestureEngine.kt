@@ -21,7 +21,7 @@ sealed interface EngineEvent {
   data class EndDrag(val x: Float, val y: Float) : EngineEvent
   data class StartScroll(val x: Float, val y: Float, val initialDx: Float, val initialDy: Float) : EngineEvent
   data class MoveScroll(val dx: Float, val dy: Float) : EngineEvent
-  data object EndScroll : EngineEvent
+  data class EndScroll(val flingDx: Float = 0f, val flingDy: Float = 0f) : EngineEvent
   data class DispatchScroll(val x: Float, val y: Float, val dx: Float, val dy: Float) : EngineEvent
   data class RepositionPadDelta(val screenDx: Float, val screenDy: Float) : EngineEvent
   data object CommitPadPosition : EngineEvent
@@ -40,7 +40,8 @@ sealed interface EngineEvent {
 
 /**
  * Pure Kotlin touchpad state machine for circular thumb pad tracking, tap/double-tap/hold,
- * drag-lock, double-tap-and-hold drag, continuous scroll, rim scrolling, edge auto-glide, and idle fading.
+ * drag-lock, double-tap-and-hold drag, continuous scroll with momentum, rim scrolling,
+ * edge auto-glide, and idle fading.
  */
 class TouchpadGestureEngine(
   initialScreenWidthPx: Float = 1800f,
@@ -92,6 +93,7 @@ class TouchpadGestureEngine(
   private var downTimeMs = 0L
   private var lastInteractionMs = 0L
   private var lastTickMs = 0L
+  private var lastMoveSampleMs = 0L
 
   private var pendingSingleTapAtMs = 0L
   private var pendingDoubleTapReleaseMs = 0L
@@ -99,6 +101,8 @@ class TouchpadGestureEngine(
   private var activeContinuousScroll = false
   private var scrollAccumX = 0f
   private var scrollAccumY = 0f
+  private var scrollVelXPerMs = 0f
+  private var scrollVelYPerMs = 0f
 
   fun updateDimensions(
     screenWidthPx: Float,
@@ -106,8 +110,18 @@ class TouchpadGestureEngine(
     density: Float,
     padDiameterDp: Float,
   ) {
-    this.screenWidthPx = screenWidthPx.coerceAtLeast(100f)
-    this.screenHeightPx = screenHeightPx.coerceAtLeast(100f)
+    val prevW = this.screenWidthPx
+    val prevH = this.screenHeightPx
+    val nextW = screenWidthPx.coerceAtLeast(100f)
+    val nextH = screenHeightPx.coerceAtLeast(100f)
+    if (prevW > 0f && prevH > 0f && (prevW != nextW || prevH != nextH)) {
+      val normX = (cursorX / prevW).coerceIn(0f, 1f)
+      val normY = (cursorY / prevH).coerceIn(0f, 1f)
+      cursorX = normX * nextW
+      cursorY = normY * nextH
+    }
+    this.screenWidthPx = nextW
+    this.screenHeightPx = nextH
     this.density = density.coerceAtLeast(1f)
     this.padRadiusPx = (padDiameterDp * 0.5f * this.density).coerceAtLeast(24f)
     cursorX = cursorX.coerceIn(0f, this.screenWidthPx)
@@ -124,7 +138,7 @@ class TouchpadGestureEngine(
     val events = mutableListOf<EngineEvent>()
     if (activeContinuousScroll) {
       activeContinuousScroll = false
-      events += EngineEvent.EndScroll
+      events += EngineEvent.EndScroll()
     }
     if (dragLockActive) {
       dragLockActive = false
@@ -145,7 +159,7 @@ class TouchpadGestureEngine(
     scrollModeActive = !scrollModeActive
     if (!scrollModeActive && activeContinuousScroll) {
       activeContinuousScroll = false
-      events += EngineEvent.EndScroll
+      events += EngineEvent.EndScroll()
     }
     events += EngineEvent.HapticPulse(HapticKind.MODE_TOGGLE)
     events += currentStateEvent()
@@ -168,7 +182,7 @@ class TouchpadGestureEngine(
     }
     if (activeContinuousScroll) {
       activeContinuousScroll = false
-      events += EngineEvent.EndScroll
+      events += EngineEvent.EndScroll()
     }
     scrollModeActive = false
     repositionModeActive = false
@@ -191,6 +205,7 @@ class TouchpadGestureEngine(
     isIdle = false
     lastInteractionMs = nowMs
     lastTickMs = nowMs
+    lastMoveSampleMs = nowMs
     downTimeMs = nowMs
     downLocalX = localX
     downLocalY = localY
@@ -202,6 +217,8 @@ class TouchpadGestureEngine(
     thumbLocalY = localY
     scrollAccumX = 0f
     scrollAccumY = 0f
+    scrollVelXPerMs = 0f
+    scrollVelYPerMs = 0f
     activeContinuousScroll = false
 
     val normDist = normalizedDistanceFromCenter(localX, localY)
@@ -234,6 +251,8 @@ class TouchpadGestureEngine(
     config: ZReachConfig,
   ): List<EngineEvent> {
     val events = mutableListOf<EngineEvent>()
+    val moveDtMs = (nowMs - lastMoveSampleMs).coerceIn(1L, 120L)
+    lastMoveSampleMs = nowMs
     lastInteractionMs = nowMs
     thumbLocalX = localX
     thumbLocalY = localY
@@ -260,7 +279,7 @@ class TouchpadGestureEngine(
           if (scrollModeActive) {
             phase = GesturePhase.SCROLL_MOVING
             startedScrollThisMove = true
-            beginContinuousScroll(totalDx, totalDy, config, events)
+            beginContinuousScroll(totalDx, totalDy, moveDtMs, config, events)
           } else {
             phase = GesturePhase.CURSOR_MOVING
           }
@@ -272,7 +291,7 @@ class TouchpadGestureEngine(
           pendingDoubleTapReleaseMs = 0L
           phase = GesturePhase.RIM_SCROLLING
           startedScrollThisMove = true
-          beginContinuousScroll(totalDx, totalDy, config, events)
+          beginContinuousScroll(totalDx, totalDy, moveDtMs, config, events)
         }
       }
 
@@ -286,7 +305,7 @@ class TouchpadGestureEngine(
           } else if (scrollModeActive) {
             phase = GesturePhase.SCROLL_MOVING
             startedScrollThisMove = true
-            beginContinuousScroll(totalDx, totalDy, config, events)
+            beginContinuousScroll(totalDx, totalDy, moveDtMs, config, events)
           } else {
             phase = GesturePhase.CURSOR_MOVING
           }
@@ -312,7 +331,7 @@ class TouchpadGestureEngine(
       GesturePhase.SCROLL_MOVING,
       GesturePhase.RIM_SCROLLING -> {
         if (!startedScrollThisMove) {
-          emitScrollDelta(stepDx, stepDy, config, events)
+          emitScrollDelta(stepDx, stepDy, moveDtMs, config, events)
         }
       }
 
@@ -369,21 +388,28 @@ class TouchpadGestureEngine(
 
       GesturePhase.PRESS_CANDIDATE,
       GesturePhase.RIM_SCROLL_PENDING -> {
-        val hasDoubleBehavior = config.doubleTapAction != PadAction.NONE || config.doubleTapAndHoldDrag
-        if (config.singleTapAction == PadAction.NONE) {
-          if (hasDoubleBehavior) {
+        if (scrollModeActive && config.tapExitsScrollMode) {
+          scrollModeActive = false
+          pendingSingleTapAtMs = 0L
+          pendingDoubleTapReleaseMs = 0L
+          events += EngineEvent.HapticPulse(HapticKind.MODE_TOGGLE)
+        } else {
+          val hasDoubleBehavior = config.doubleTapAction != PadAction.NONE || config.doubleTapAndHoldDrag
+          if (config.singleTapAction == PadAction.NONE) {
+            if (hasDoubleBehavior) {
+              pendingDoubleTapReleaseMs = nowMs
+            }
+          } else if (!hasDoubleBehavior) {
+            events += EngineEvent.HapticPulse(HapticKind.CLICK)
+            events += executeEngineAction(config.singleTapAction)
+          } else if (config.instantSingleTap) {
+            pendingDoubleTapReleaseMs = nowMs
+            events += EngineEvent.HapticPulse(HapticKind.CLICK)
+            events += executeEngineAction(config.singleTapAction)
+          } else {
+            pendingSingleTapAtMs = nowMs
             pendingDoubleTapReleaseMs = nowMs
           }
-        } else if (!hasDoubleBehavior) {
-          events += EngineEvent.HapticPulse(HapticKind.CLICK)
-          events += executeEngineAction(config.singleTapAction)
-        } else if (config.instantSingleTap) {
-          pendingDoubleTapReleaseMs = nowMs
-          events += EngineEvent.HapticPulse(HapticKind.CLICK)
-          events += executeEngineAction(config.singleTapAction)
-        } else {
-          pendingSingleTapAtMs = nowMs
-          pendingDoubleTapReleaseMs = nowMs
         }
       }
 
@@ -391,7 +417,9 @@ class TouchpadGestureEngine(
       GesturePhase.RIM_SCROLLING -> {
         if (activeContinuousScroll) {
           activeContinuousScroll = false
-          events += EngineEvent.EndScroll
+          val sinceLastMoveMs = (nowMs - lastMoveSampleMs).coerceAtLeast(0L)
+          val (flingDx, flingDy) = computeScrollFling(config, sinceLastMoveMs)
+          events += EngineEvent.EndScroll(flingDx = flingDx, flingDy = flingDy)
         }
       }
 
@@ -412,7 +440,7 @@ class TouchpadGestureEngine(
     }
     if (activeContinuousScroll) {
       activeContinuousScroll = false
-      events += EngineEvent.EndScroll
+      events += EngineEvent.EndScroll()
     }
     phase = GesturePhase.IDLE
     events += currentStateEvent()
@@ -544,6 +572,7 @@ class TouchpadGestureEngine(
   private fun beginContinuousScroll(
     totalDx: Float,
     totalDy: Float,
+    moveDtMs: Long,
     config: ZReachConfig,
     events: MutableList<EngineEvent>,
   ) {
@@ -551,6 +580,9 @@ class TouchpadGestureEngine(
     val rawDx = totalDx * config.scrollSpeed * sign
     val rawDy = totalDy * config.scrollSpeed * sign
     val (snappedDx, snappedDy) = snapDominantAxis(rawDx, rawDy)
+    val elapsedMs = moveDtMs.coerceAtLeast(8L).toFloat()
+    scrollVelXPerMs = snappedDx / elapsedMs
+    scrollVelYPerMs = snappedDy / elapsedMs
     activeContinuousScroll = true
     scrollAccumX = 0f
     scrollAccumY = 0f
@@ -560,12 +592,20 @@ class TouchpadGestureEngine(
   private fun emitScrollDelta(
     stepDx: Float,
     stepDy: Float,
+    moveDtMs: Long,
     config: ZReachConfig,
     events: MutableList<EngineEvent>,
   ) {
     val sign = if (config.naturalScroll) 1f else -1f
-    scrollAccumX += stepDx * config.scrollSpeed * sign
-    scrollAccumY += stepDy * config.scrollSpeed * sign
+    val scaledDx = stepDx * config.scrollSpeed * sign
+    val scaledDy = stepDy * config.scrollSpeed * sign
+    val dt = moveDtMs.coerceIn(4L, 90L).toFloat()
+    val (velDx, velDy) = snapDominantAxis(scaledDx / dt, scaledDy / dt)
+    scrollVelXPerMs = scrollVelXPerMs * 0.45f + velDx * 0.55f
+    scrollVelYPerMs = scrollVelYPerMs * 0.45f + velDy * 0.55f
+
+    scrollAccumX += scaledDx
+    scrollAccumY += scaledDy
     val threshold = 2.5f * density
     if (hypot(scrollAccumX, scrollAccumY) >= threshold) {
       val (outDx, outDy) = snapDominantAxis(scrollAccumX, scrollAccumY)
@@ -573,6 +613,20 @@ class TouchpadGestureEngine(
       scrollAccumX = 0f
       scrollAccumY = 0f
     }
+  }
+
+  private fun computeScrollFling(config: ZReachConfig, sinceLastMoveMs: Long): Pair<Float, Float> {
+    if (!config.scrollMomentumEnabled || sinceLastMoveMs > 85L) {
+      return 0f to 0f
+    }
+    val speedPxPerMs = hypot(scrollVelXPerMs, scrollVelYPerMs)
+    val minFlingPxPerMs = 0.70f * density
+    if (speedPxPerMs < minFlingPxPerMs) {
+      return 0f to 0f
+    }
+    val targetStrokePx = (speedPxPerMs * 72f).coerceIn(72f * density, 220f * density)
+    val ratio = targetStrokePx / speedPxPerMs
+    return snapDominantAxis(scrollVelXPerMs * ratio, scrollVelYPerMs * ratio)
   }
 
   private fun snapDominantAxis(rawDx: Float, rawDy: Float): Pair<Float, Float> {

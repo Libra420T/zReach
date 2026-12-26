@@ -22,6 +22,7 @@ import com.zreach.app.engine.EngineEvent
 import com.zreach.app.engine.HapticKind
 import com.zreach.app.engine.TouchpadGestureEngine
 import com.zreach.app.model.EdgeSide
+import com.zreach.app.model.FoldPosture
 import com.zreach.app.model.KeyboardBehavior
 import com.zreach.app.model.OverlayWindowMode
 import com.zreach.app.model.PadAction
@@ -52,10 +53,12 @@ class MouseOverlayManager(
   private var screenHeightPx = 2000
   private var isLandscape = false
   private var keyboardHeightPx = 0
+  private var currentPosture: FoldPosture = FoldPosture.UNFOLDED_FLAT
 
   private var visible = false
   private var minimized = false
   private var keyboardAutoMinimized = false
+  private var hiddenForScreenshot = false
   private var isTouching = false
   private var radialMenuVisible = false
   private var lastOverlayError: String? = null
@@ -150,6 +153,13 @@ class MouseOverlayManager(
   private val idleTimeoutRunnable = Runnable {
     if (!visible || minimized) return@Runnable
     handleEngineEvents(engine.onTick(SystemClock.uptimeMillis(), config))
+  }
+
+  private val screenshotRestoreRunnable = Runnable {
+    hiddenForScreenshot = false
+    cursorView.visibility = View.VISIBLE
+    padContainer.visibility = View.VISIBLE
+    collapsedPillView.visibility = View.VISIBLE
   }
 
   private fun isViewPresent(view: View): Boolean {
@@ -247,6 +257,14 @@ class MouseOverlayManager(
     }
   }
 
+  fun updateFoldPosture(posture: FoldPosture) {
+    if (currentPosture == posture) return
+    currentPosture = posture
+    if (visible) {
+      layoutOverlays()
+    }
+  }
+
   fun applyConfig(newConfig: ZReachConfig) {
     val windowModeChanged = newConfig.overlayWindowMode != config.overlayWindowMode
     config = newConfig
@@ -300,7 +318,12 @@ class MouseOverlayManager(
     visible = true
     minimized = false
     keyboardAutoMinimized = false
+    hiddenForScreenshot = false
     lastOverlayError = null
+    handler.removeCallbacks(screenshotRestoreRunnable)
+    cursorView.visibility = View.VISIBLE
+    padContainer.visibility = View.VISIBLE
+    collapsedPillView.visibility = View.VISIBLE
     handleEngineEvents(engine.clearActiveModes())
 
     refreshWindowManagerForType(desiredType)
@@ -338,7 +361,11 @@ class MouseOverlayManager(
 
     visible = false
     isTouching = false
+    hiddenForScreenshot = false
     handler.removeCallbacksAndMessages(null)
+    cursorView.visibility = View.VISIBLE
+    padContainer.visibility = View.VISIBLE
+    collapsedPillView.visibility = View.VISIBLE
     gestureDispatcher.cancelActiveScroll()
     gestureDispatcher.cancelActiveDrag()
     handleEngineEvents(engine.clearActiveModes())
@@ -393,6 +420,34 @@ class MouseOverlayManager(
 
   fun centerCursor() {
     handleEngineEvents(engine.setCursorPosition(screenWidthPx * 0.5f, screenHeightPx * 0.44f))
+  }
+
+  fun swapPadSide() {
+    val currentXPct = config.effectivePadXPct(isLandscape)
+    val currentYPct = config.effectivePadYPct(isLandscape)
+    val flippedXPct = if (currentXPct in 0.46f..0.54f) {
+      if (config.collapsedPillSide == EdgeSide.RIGHT) 0.16f else 0.84f
+    } else {
+      (1f - currentXPct).coerceIn(0.08f, 0.92f)
+    }
+    val newSide = if (flippedXPct >= 0.5f) EdgeSide.RIGHT else EdgeSide.LEFT
+    config = if (isLandscape) {
+      config.copy(
+        landscapePadXPct = flippedXPct,
+        landscapePadYPct = currentYPct,
+        collapsedPillSide = newSide,
+      )
+    } else {
+      config.copy(
+        padXPct = flippedXPct,
+        padYPct = currentYPct,
+        collapsedPillSide = newSide,
+      )
+    }
+    onPersistPosition(flippedXPct, currentYPct, isLandscape, newSide)
+    if (visible) {
+      layoutOverlays()
+    }
   }
 
   fun setTemporaryTouchPassThrough(passThrough: Boolean) {
@@ -631,8 +686,8 @@ class MouseOverlayManager(
           gestureDispatcher.moveScroll(event.dx, event.dy)
         }
 
-        EngineEvent.EndScroll -> {
-          gestureDispatcher.endScroll()
+        is EngineEvent.EndScroll -> {
+          gestureDispatcher.endScroll(event.flingDx, event.flingDy)
         }
 
         is EngineEvent.DispatchScroll -> {
@@ -701,10 +756,18 @@ class MouseOverlayManager(
   private fun executeOverlayAction(action: PadAction, cursorX: Float, cursorY: Float) {
     when (action) {
       PadAction.MINIMIZE_PAD -> setMinimized(true)
+      PadAction.SWAP_PAD_SIDE -> swapPadSide()
       PadAction.RADIAL_QUICK_MENU -> showRadialMenu()
       PadAction.TOGGLE_DRAG_LOCK -> handleEngineEvents(engine.toggleDragLock())
       PadAction.TOGGLE_SCROLL_MODE -> handleEngineEvents(engine.toggleScrollMode())
       PadAction.REPOSITION_PAD -> handleEngineEvents(engine.setRepositionMode(true))
+      PadAction.TAKE_SCREENSHOT -> {
+        if (config.hideOverlayOnScreenshot) {
+          performScreenshotWithOverlayHidden()
+        } else {
+          gestureDispatcher.performAction(action, cursorX, cursorY, config.longPressDelayMs.toLong())
+        }
+      }
       PadAction.TAP_AT_CURSOR,
       PadAction.DOUBLE_TAP_AT_CURSOR,
       PadAction.LONG_PRESS_AT_CURSOR -> {
@@ -716,6 +779,29 @@ class MouseOverlayManager(
         gestureDispatcher.performAction(action, cursorX, cursorY, config.longPressDelayMs.toLong())
       }
     }
+  }
+
+  private fun performScreenshotWithOverlayHidden() {
+    dismissRadialMenu()
+    handler.removeCallbacks(screenshotRestoreRunnable)
+    hiddenForScreenshot = true
+    cursorView.visibility = View.INVISIBLE
+    padContainer.visibility = View.INVISIBLE
+    collapsedPillView.visibility = View.INVISIBLE
+    handler.postDelayed(
+      {
+        if (visible) {
+          gestureDispatcher.performAction(
+            PadAction.TAKE_SCREENSHOT,
+            engine.cursorX,
+            engine.cursorY,
+            config.longPressDelayMs.toLong(),
+          )
+        }
+        handler.postDelayed(screenshotRestoreRunnable, 650L)
+      },
+      110L,
+    )
   }
 
   private fun showRadialMenu() {
@@ -760,8 +846,16 @@ class MouseOverlayManager(
 
     val minCx = halfExtent + margin + insetLeft
     val maxCx = (screenWidthPx - halfExtent - margin - insetRight).coerceAtLeast(minCx)
-    val minCy = halfExtent + margin + insetTop
+    var minCy = halfExtent + margin + insetTop
     var maxCy = (screenHeightPx - halfExtent - margin - insetBottom).coerceAtLeast(minCy)
+
+    val dockForFlex = config.flexAutoDockLowerHalf &&
+      currentPosture == FoldPosture.HALF_OPEN_TABLETOP &&
+      (keyboardHeightPx == 0 || config.keyboardBehavior != KeyboardBehavior.MOVE_ABOVE)
+    if (dockForFlex) {
+      val hingeSafeMinCy = (screenHeightPx * 0.5f + halfExtent + margin).coerceAtMost(maxCy)
+      minCy = maxOf(minCy, hingeSafeMinCy)
+    }
 
     if (keyboardHeightPx > 0 && config.keyboardBehavior == KeyboardBehavior.MOVE_ABOVE) {
       val aboveImeMax = (screenHeightPx - keyboardHeightPx - halfExtent - 12f * density).coerceAtLeast(minCy)

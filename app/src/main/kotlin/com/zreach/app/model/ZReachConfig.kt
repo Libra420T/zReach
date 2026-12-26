@@ -157,6 +157,12 @@ enum class PadAction(
     description = "Enter drag-to-reposition mode for the round pad",
     category = ActionCategory.PAD,
   ),
+  SWAP_PAD_SIDE(
+    label = "Swap Pad Left / Right",
+    shortLabel = "Swap Side",
+    description = "Mirror the thumb pad between left and right sides for one-handed use",
+    category = ActionCategory.PAD,
+  ),
   MINIMIZE_PAD(
     label = "Minimize to Edge Pill",
     shortLabel = "Minimize",
@@ -202,7 +208,7 @@ enum class PadAction(
   TAKE_SCREENSHOT(
     label = "Take Screenshot",
     shortLabel = "Screenshot",
-    description = "Capture a full-screen screenshot immediately",
+    description = "Capture a full-screen screenshot cleanly with overlay hidden",
     category = ActionCategory.SYSTEM,
   ),
   LOCK_SCREEN(
@@ -228,6 +234,7 @@ data class ZReachConfig(
   val allowInLandscape: Boolean = true,
   val overlayWindowMode: OverlayWindowMode = OverlayWindowMode.AUTO,
   val deviceFormFactorOverride: DeviceFormFactor = DeviceFormFactor.AUTO,
+  val flexAutoDockLowerHalf: Boolean = true,
 
   // Position & Layout
   val padPositionPreset: PadPositionPreset = PadPositionPreset.BOTTOM_RIGHT,
@@ -279,10 +286,13 @@ data class ZReachConfig(
   val rimScrollEnabled: Boolean = true,
   val scrollSpeed: Float = 1.45f,
   val naturalScroll: Boolean = true,
+  val scrollMomentumEnabled: Boolean = true,
+  val tapExitsScrollMode: Boolean = false,
 
   // Feedback, Idle, App Rules & Theme
   val idleTimeoutSeconds: Int = 6,
   val hideCursorWhenIdle: Boolean = true,
+  val hideOverlayOnScreenshot: Boolean = true,
   val hapticsEnabled: Boolean = true,
   val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
   val showStatusNotification: Boolean = true,

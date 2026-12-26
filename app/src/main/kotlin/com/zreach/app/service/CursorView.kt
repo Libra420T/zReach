@@ -133,12 +133,34 @@ class CursorView(context: Context) : View(context) {
       canvas.drawCircle(cx, cy, radius, haloPaint)
     }
 
-    // Drag-lock or Scroll active indicator halo
+    // Drag-lock or Scroll active indicator halo + directional/lock glyph cues
     if (dragLockActive || scrollModeActive) {
-      haloPaint.color = if (dragLockActive) Color.parseColor("#FF7A8A") else Color.parseColor("#5CE8B2")
+      val modeColor = if (dragLockActive) Color.parseColor("#FF7A8A") else Color.parseColor("#5CE8B2")
+      haloPaint.color = modeColor
       haloPaint.alpha = 220
-      haloPaint.strokeWidth = 2.6f * density
-      canvas.drawCircle(cx, cy, sizePx * 0.58f, haloPaint)
+      haloPaint.strokeWidth = 2.4f * density
+      val haloRadius = sizePx * 0.56f
+      canvas.drawCircle(cx, cy, haloRadius, haloPaint)
+
+      if (scrollModeActive) {
+        val chevronW = 4.2f * density
+        val chevronH = 3.2f * density
+        val topTipY = cy - haloRadius - 5.5f * density
+        val botTipY = cy + haloRadius + 5.5f * density
+        haloPaint.strokeWidth = 2.1f * density
+        // Top up-chevron
+        canvas.drawLine(cx - chevronW, topTipY + chevronH, cx, topTipY, haloPaint)
+        canvas.drawLine(cx, topTipY, cx + chevronW, topTipY + chevronH, haloPaint)
+        // Bottom down-chevron
+        canvas.drawLine(cx - chevronW, botTipY - chevronH, cx, botTipY, haloPaint)
+        canvas.drawLine(cx, botTipY, cx + chevronW, botTipY - chevronH, haloPaint)
+      } else if (dragLockActive) {
+        // Coral drag-anchor indicator badge at top-right of halo
+        val badgeX = cx + haloRadius * 0.72f
+        val badgeY = cy - haloRadius * 0.72f
+        fillPaint.color = modeColor
+        canvas.drawCircle(badgeX, badgeY, 3.6f * density, fillPaint)
+      }
     }
 
     fillPaint.color = accent
